@@ -76,6 +76,53 @@ function rangoOcupado(hora, duracionMin) {
   return { inicio, fin: inicio + Number(duracionMin) };
 }
 
+// Fecha y hora actuales en Colombia (el servidor puede estar en otra zona horaria)
+async function ahoraColombia(db) {
+  const { rows } = await db.query(
+    `SELECT to_char(NOW() AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD') AS hoy,
+            to_char(NOW() AT TIME ZONE 'America/Bogota', 'HH24:MI') AS hora`
+  );
+  return { hoy: rows[0].hoy, minutos: tiempoAMinutos(rows[0].hora) };
+}
+
+// Valida que un turno nuevo caiga dentro del horario de atención,
+// no esté en el pasado y no choque con un bloqueo. Devuelve un mensaje de error o null.
+async function validarHorarioTurno(db, fecha, hora, duracionMin) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(Date.parse(fecha))) {
+    return "fecha debe tener el formato YYYY-MM-DD";
+  }
+  const inicio = tiempoAMinutos(hora);
+  if (inicio == null) return "hora debe tener el formato HH:MM";
+
+  const ahora = await ahoraColombia(db);
+  if (fecha < ahora.hoy || (fecha === ahora.hoy && inicio <= ahora.minutos)) {
+    return "No se puede agendar en una fecha u hora que ya pasó.";
+  }
+
+  const horario = await db.query(
+    `SELECT hora_apertura, hora_cierre FROM horarios_atencion
+     WHERE dia_semana = EXTRACT(DOW FROM $1::date)::int AND activo = TRUE`,
+    [fecha]
+  );
+  if (horario.rows.length === 0) return "La barbería no atiende ese día.";
+  const apertura = tiempoAMinutos(horario.rows[0].hora_apertura);
+  const cierre = tiempoAMinutos(horario.rows[0].hora_cierre);
+  if (inicio < apertura || inicio + duracionMin > cierre) {
+    return "Ese horario está fuera del horario de atención.";
+  }
+
+  const bloqueos = await db.query(
+    "SELECT hora_inicio, hora_fin FROM bloqueos WHERE fecha = $1::date",
+    [fecha]
+  );
+  const bloqueado = bloqueos.rows.some((b) =>
+    b.hora_inicio == null || slotSeTraslapa(inicio, duracionMin, b.hora_inicio, b.hora_fin)
+  );
+  if (bloqueado) return "Ese horario no está disponible, elige otro.";
+
+  return null;
+}
+
 // GET /api/turnos/disponibilidad?fecha=YYYY-MM-DD&servicio_id=ID
 async function consultarDisponibilidad(req, res) {
   const { fecha, servicio_id } = req.query;
@@ -151,6 +198,14 @@ async function consultarDisponibilidad(req, res) {
       });
     });
 
+    // Si es hoy, no ofrecer horas que ya pasaron
+    const ahora = await ahoraColombia(pool);
+    if (fecha < ahora.hoy) {
+      slots = [];
+    } else if (fecha === ahora.hoy) {
+      slots = slots.filter((slot) => tiempoAMinutos(slot) > ahora.minutos);
+    }
+
     res.json({ disponible: true, horarios: slots });
   } catch (err) {
     console.error(err);
@@ -175,11 +230,21 @@ async function crear(req, res) {
     let servicioNombre = null;
     if (servicio_id) {
       const s = await client.query(
-        "SELECT nombre, duracion_min FROM servicios WHERE id = $1",
+        "SELECT nombre, duracion_min FROM servicios WHERE id = $1 AND activo = TRUE",
         [servicio_id]
       );
-      servicioNombre = s.rows[0]?.nombre ?? null;
-      if (s.rows[0]) duracionNueva = Number(s.rows[0].duracion_min) || 30;
+      if (s.rows.length === 0) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "El servicio elegido no existe o ya no está disponible." });
+      }
+      servicioNombre = s.rows[0].nombre;
+      duracionNueva = Number(s.rows[0].duracion_min) || 30;
+    }
+
+    const errorHorario = await validarHorarioTurno(client, fecha, hora, duracionNueva);
+    if (errorHorario) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: errorHorario });
     }
 
     const ocupados = await client.query(
