@@ -98,15 +98,16 @@ export default function Cliente() {
           duracion_min: 45,
         },
       ];
-      const list = (s || [])
-        .filter((x) =>
-          SERVICIO_ORDER.includes(String(x.nombre).toLowerCase())
-        )
-        .sort(
-          (a, b) =>
-            SERVICIO_ORDER.indexOf(String(a.nombre).toLowerCase()) -
-            SERVICIO_ORDER.indexOf(String(b.nombre).toLowerCase())
-        );
+      // Todos los servicios activos: primero Corte, Barba y el combo; luego los demás por nombre
+      const posicion = (x) => {
+        const i = SERVICIO_ORDER.indexOf(String(x.nombre).toLowerCase());
+        return i === -1 ? SERVICIO_ORDER.length : i;
+      };
+      const list = [...(s || [])].sort(
+        (a, b) =>
+          posicion(a) - posicion(b) ||
+          String(a.nombre).localeCompare(String(b.nombre), "es")
+      );
       setServicios(list.length ? list : defaults);
     });
   }, []);
@@ -157,7 +158,7 @@ export default function Cliente() {
       return;
     }
     if (!form.servicio_id) {
-      setError("Selecciona un servicio (Corte, Barba o Corte + Barba).");
+      setError("Selecciona un servicio.");
       return;
     }
     if (!form.cliente_nombre.trim()) {
@@ -316,7 +317,7 @@ export default function Cliente() {
       <section className="client-section" id="servicios">
         <header className="client-section-head">
           <h2>Servicios y precios</h2>
-          <p>Corte, Barba o el combo.</p>
+          <p>Elige el servicio que necesitas.</p>
         </header>
         <div className="service-rail">
           {servicios.map((s, i) => (

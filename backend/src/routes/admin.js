@@ -42,6 +42,7 @@ router.post("/cotizaciones/preview", cotizaciones.preview);
 router.patch("/cotizaciones/:id/estado", cotizaciones.actualizarEstado);
 router.delete("/cotizaciones/:id", cotizaciones.eliminar);
 
+router.get("/servicios", servicios.listarAdmin);
 router.post("/servicios", servicios.crear);
 router.patch("/servicios/:id", servicios.actualizar);
 router.delete("/servicios/:id", servicios.eliminar);

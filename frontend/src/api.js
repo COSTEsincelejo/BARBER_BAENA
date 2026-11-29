@@ -145,6 +145,8 @@ export const crearServicio = (data) =>
     { method: "POST", body: JSON.stringify(data) },
     { auth: true }
   );
+export const getServiciosAdmin = () =>
+  request("/admin/servicios", {}, { auth: true });
 export const actualizarServicio = (id, data) =>
   request(
     `/admin/servicios/${id}`,
