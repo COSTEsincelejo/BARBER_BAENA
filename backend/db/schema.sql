@@ -31,11 +31,13 @@ CREATE TABLE IF NOT EXISTS movimientos_financieros (
     created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
--- Datos de ejemplo: servicios típicos de barbería
-INSERT INTO servicios (nombre, precio, duracion_min) VALUES
+-- Datos de ejemplo: servicios típicos de barbería (solo si la tabla está vacía)
+INSERT INTO servicios (nombre, precio, duracion_min)
+SELECT nombre, precio, duracion_min FROM (VALUES
     ('Corte clásico', 20000, 30),
     ('Corte + barba', 30000, 45),
     ('Afeitado tradicional', 15000, 20),
     ('Diseño / línea', 10000, 15),
     ('Corte niño', 15000, 25)
-ON CONFLICT DO NOTHING;
+) AS v(nombre, precio, duracion_min)
+WHERE NOT EXISTS (SELECT 1 FROM servicios);

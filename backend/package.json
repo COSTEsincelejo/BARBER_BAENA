@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "seed:admin": "node src/scripts/seedAdmin.js"
+    "seed:admin": "node src/scripts/seedAdmin.js",
+    "migrate": "node src/scripts/migrate.js",
+    "start:prod": "node src/scripts/migrate.js && (node src/scripts/seedAdmin.js || true) && node src/index.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

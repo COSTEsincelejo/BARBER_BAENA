@@ -10,7 +10,13 @@ const bloqueosRouter = require("./routes/bloqueos");
 const authRouter = require("./routes/auth");
 
 const app = express();
-app.use(cors());
+// CORS_ORIGIN: dominios permitidos separados por coma (ej: https://barber-baena.vercel.app).
+// Si no se define, se permite cualquier origen (útil en desarrollo).
+const origenes = (process.env.CORS_ORIGIN || "")
+  .split(",")
+  .map((o) => o.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+app.use(cors(origenes.length ? { origin: origenes } : {}));
 app.use(express.json());
 
 app.get("/api/health", (req, res) => res.json({ status: "ok" }));
