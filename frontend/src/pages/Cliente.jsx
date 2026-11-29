@@ -9,7 +9,7 @@ import {
 import Calendario from "../components/Calendario.jsx";
 import SelectorHora from "../components/SelectorHora.jsx";
 import BrandMark from "../components/BrandMark.jsx";
-import { slotsConEstadoLocal, formatHoraAmPm } from "../utils/horarios.js";
+import { slotsConEstadoLocal, formatHoraAmPm, formatFechaLarga } from "../utils/horarios.js";
 
 const emptyForm = {
   cliente_nombre: "",
@@ -34,7 +34,7 @@ function mensajeCitaAdmin(turno, servicioNombre, precio) {
     (precio != null
       ? `💰 Precio: $${Number(precio).toLocaleString("es-CO")}\n`
       : "") +
-    `📅 Fecha: ${turno.fecha}\n` +
+    `📅 Fecha: ${formatFechaLarga(turno.fecha)}\n` +
     `🕐 Hora: ${formatHoraAmPm(turno.hora)}\n` +
     `💳 Pago sugerido: Nequi`
   );
@@ -178,31 +178,47 @@ export default function Cliente() {
       cliente_telefono: "",
     };
 
-    const waAdmin = waLink(
-      adminNumero,
-      mensajeCitaAdmin(payload, servicioNombre, servicio?.precio)
-    );
-
-    let guardada = false;
-    let pago = null;
+    // 1) Primero se guarda la cita. Si no se puede guardar, NO se envía el
+    //    WhatsApp como si estuviera agendada: se muestra el motivo.
     const esLocal = String(form.servicio_id).startsWith("local-");
     const servicioIdNum = Number(form.servicio_id);
-
-    if (!esLocal && !Number.isNaN(servicioIdNum)) {
-      try {
-        const res = await crearTurno({
-          cliente_nombre: payload.cliente_nombre,
-          servicio_id: servicioIdNum,
-          fecha: form.fecha,
-          hora: form.hora,
-          pago_metodo: "nequi",
-        });
-        guardada = true;
-        pago = res?.pago || null;
-      } catch {
-        // Si la API falla, igual se envía WhatsApp al admin
-      }
+    if (esLocal || Number.isNaN(servicioIdNum)) {
+      setError("No se pudieron cargar los servicios. Recarga la página e intenta de nuevo.");
+      setSaving(false);
+      return;
     }
+
+    let turnoGuardado;
+    let pago = null;
+    try {
+      const res = await crearTurno({
+        cliente_nombre: payload.cliente_nombre,
+        servicio_id: servicioIdNum,
+        fecha: form.fecha,
+        hora: form.hora,
+        pago_metodo: "nequi",
+      });
+      turnoGuardado = res?.turno || payload;
+      pago = res?.pago || null;
+    } catch (e) {
+      setError(
+        `No se pudo agendar la cita: ${e.message}. ` +
+          "Elige otro horario o escríbenos por WhatsApp."
+      );
+      setSaving(false);
+      return;
+    }
+
+    // 2) El mensaje usa la fecha y hora tal como quedaron guardadas
+    const citaParaMensaje = {
+      ...payload,
+      fecha: String(turnoGuardado.fecha || form.fecha).slice(0, 10),
+      hora: turnoGuardado.hora || form.hora,
+    };
+    const waAdmin = waLink(
+      adminNumero,
+      mensajeCitaAdmin(citaParaMensaje, servicioNombre, turnoGuardado.monto ?? servicio?.precio)
+    );
 
     if (!pago && servicio?.precio != null) {
       const monto = Number(servicio.precio);
@@ -210,7 +226,7 @@ export default function Cliente() {
         `Hola, agendé en Baena Barber.\n` +
         `Voy a pagar por Nequi $${monto.toLocaleString("es-CO")}\n` +
         `Servicio: ${servicioNombre}\n` +
-        `Fecha: ${payload.fecha} ${payload.hora}\n` +
+        `Fecha: ${formatFechaLarga(citaParaMensaje.fecha)} ${formatHoraAmPm(citaParaMensaje.hora)}\n` +
         `Cliente: ${payload.cliente_nombre}`;
       pago = {
         nequi_numero: nequiNumero,
@@ -223,9 +239,8 @@ export default function Cliente() {
     window.open(waAdmin, "_blank", "noopener,noreferrer");
     setPagoInfo(pago);
     setMsg(
-      guardada
-        ? "Cita guardada. Avisa al admin y paga por Nequi si quieres."
-        : "WhatsApp abierto. También puedes pagar por Nequi."
+      `Cita agendada para el ${formatFechaLarga(citaParaMensaje.fecha)} a las ` +
+        `${formatHoraAmPm(citaParaMensaje.hora)}. Envía el WhatsApp para avisar al barbero.`
     );
     setForm(emptyForm);
     setSlots([]);

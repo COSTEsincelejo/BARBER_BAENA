@@ -5,7 +5,7 @@ import {
   eliminarTurno,
   marcarPagoTurno,
 } from "../api.js";
-import { formatHoraAmPm } from "../utils/horarios.js";
+import { formatHoraAmPm, formatFechaCorta } from "../utils/horarios.js";
 
 const ESTADOS = [
   "pendiente",
@@ -181,7 +181,7 @@ export default function PanelCitas() {
               <tbody>
                 {citas.map((c) => (
                   <tr key={c.id}>
-                    <td>{String(c.fecha).slice(0, 10)}</td>
+                    <td>{formatFechaCorta(c.fecha)}</td>
                     <td>{formatHoraAmPm(String(c.hora).slice(0, 5))}</td>
                     <td>
                       <strong>{c.cliente_nombre}</strong>

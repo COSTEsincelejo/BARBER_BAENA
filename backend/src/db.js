@@ -1,4 +1,8 @@
-const { Pool } = require("pg");
+const { Pool, types } = require("pg");
+
+// Las columnas DATE se devuelven como texto "YYYY-MM-DD", sin convertirlas a
+// fecha con hora y zona horaria (eso corría el día al mostrarlo en Colombia).
+types.setTypeParser(1082, (valor) => valor);
 
 // Neon / Render / Railway suelen dar DATABASE_URL
 const connectionString = process.env.DATABASE_URL;

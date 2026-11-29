@@ -4,7 +4,7 @@ import {
   getCliente,
   actualizarCliente,
 } from "../api.js";
-import { formatHoraAmPm } from "../utils/horarios.js";
+import { formatHoraAmPm, formatFechaCorta } from "../utils/horarios.js";
 
 export default function PanelClientes() {
   const [q, setQ] = useState("");
@@ -167,7 +167,7 @@ export default function PanelClientes() {
                     <tbody>
                       {sel.historial.map((t) => (
                         <tr key={t.id}>
-                          <td>{String(t.fecha).slice(0, 10)}</td>
+                          <td>{formatFechaCorta(t.fecha)}</td>
                           <td>{formatHoraAmPm(String(t.hora).slice(0, 5))}</td>
                           <td>{t.servicio_nombre || "—"}</td>
                           <td>
