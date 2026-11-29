@@ -1,4 +1,7 @@
-const { Pool } = require("pg");
+const { Pool, types } = require("pg");
+
+// Devolver las columnas DATE como texto "YYYY-MM-DD" (sin convertirlas a Date con zona horaria)
+types.setTypeParser(1082, (valor) => valor);
 
 const pool = new Pool({
   host: process.env.DB_HOST || "localhost",

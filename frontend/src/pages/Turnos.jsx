@@ -72,7 +72,7 @@ export default function Turnos() {
             </div>
             <div>
               <label>Teléfono del cliente (WhatsApp)</label>
-              <input name="cliente_telefono" value={form.cliente_telefono} onChange={handleChange} placeholder="573001234567" required />
+              <input name="cliente_telefono" value={form.cliente_telefono} onChange={handleChange} placeholder="3001234567" required />
             </div>
           </div>
           <div className="grid-2">

@@ -1,5 +1,10 @@
 const pool = require("../db");
-const { linkWhatsApp, linkLlamada, mensajeConfirmacionTurno } = require("../utils/contacto");
+const {
+  linkWhatsApp,
+  linkLlamada,
+  mensajeConfirmacionTurno,
+  normalizarTelefono,
+} = require("../utils/contacto");
 
 const BARBERSHOP_WHATSAPP = process.env.BARBERSHOP_WHATSAPP || "573000000000";
 const BARBERSHOP_PHONE = process.env.BARBERSHOP_PHONE || "+573000000000";
@@ -219,6 +224,10 @@ async function crear(req, res) {
   if (!cliente_nombre || !cliente_telefono || !fecha || !hora) {
     return res.status(400).json({ error: "cliente_nombre, cliente_telefono, fecha y hora son requeridos" });
   }
+  const telefono = normalizarTelefono(cliente_telefono);
+  if (!telefono) {
+    return res.status(400).json({ error: "El celular debe tener 10 dígitos y empezar por 3 (ej: 3001234567)." });
+  }
 
   const client = await pool.connect();
   try {
@@ -268,7 +277,7 @@ async function crear(req, res) {
     const { rows } = await client.query(
       `INSERT INTO turnos (cliente_nombre, cliente_telefono, servicio_id, barbero, fecha, hora, notas)
        VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [cliente_nombre, cliente_telefono, servicio_id || null, barbero || null, fecha, hora, notas || null]
+      [cliente_nombre.trim(), telefono, servicio_id || null, barbero || null, fecha, hora, notas || null]
     );
     const turno = rows[0];
 
@@ -281,8 +290,8 @@ async function crear(req, res) {
       contacto: {
         whatsapp_barberia: linkWhatsApp(BARBERSHOP_WHATSAPP, mensaje),
         llamar_barberia: linkLlamada(BARBERSHOP_PHONE),
-        whatsapp_cliente: linkWhatsApp(cliente_telefono, "Hola, te confirmamos tu turno en la barbería."),
-        llamar_cliente: linkLlamada(cliente_telefono),
+        whatsapp_cliente: linkWhatsApp(telefono, "Hola, te confirmamos tu turno en la barbería."),
+        llamar_cliente: linkLlamada(`+${telefono}`),
       },
     });
   } catch (err) {
