@@ -145,5 +145,11 @@ export const crearServicio = (data) =>
     { method: "POST", body: JSON.stringify(data) },
     { auth: true }
   );
+export const actualizarServicio = (id, data) =>
+  request(
+    `/admin/servicios/${id}`,
+    { method: "PATCH", body: JSON.stringify(data) },
+    { auth: true }
+  );
 export const eliminarServicio = (id) =>
   request(`/admin/servicios/${id}`, { method: "DELETE" }, { auth: true });

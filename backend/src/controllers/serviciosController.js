@@ -51,6 +51,50 @@ async function cotizar(req, res) {
   }
 }
 
+// Actualizar precio y/o duración de un servicio (solo admin)
+async function actualizar(req, res) {
+  const id = Number(req.params.id);
+  const { precio, duracion_min } = req.body || {};
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: "id inválido" });
+  }
+
+  const campos = [];
+  const valores = [];
+  if (precio !== undefined) {
+    const p = Number(precio);
+    if (!Number.isInteger(p) || p < 1000 || p > 1000000) {
+      return res.status(400).json({ error: "El precio debe ser un número entero entre 1.000 y 1.000.000" });
+    }
+    valores.push(p);
+    campos.push(`precio = $${valores.length}`);
+  }
+  if (duracion_min !== undefined) {
+    const d = Number(duracion_min);
+    if (!Number.isInteger(d) || d < 5 || d > 240) {
+      return res.status(400).json({ error: "La duración debe estar entre 5 y 240 minutos" });
+    }
+    valores.push(d);
+    campos.push(`duracion_min = $${valores.length}`);
+  }
+  if (campos.length === 0) {
+    return res.status(400).json({ error: "Envía precio o duracion_min" });
+  }
+
+  try {
+    valores.push(id);
+    const { rows } = await pool.query(
+      `UPDATE servicios SET ${campos.join(", ")} WHERE id = $${valores.length} RETURNING *`,
+      valores
+    );
+    if (rows.length === 0) return res.status(404).json({ error: "Servicio no encontrado" });
+    res.json(rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al actualizar el servicio" });
+  }
+}
+
 async function eliminar(req, res) {
   const { id } = req.params;
   try {
@@ -62,4 +106,4 @@ async function eliminar(req, res) {
   }
 }
 
-module.exports = { listar, crear, cotizar, eliminar };
+module.exports = { listar, crear, cotizar, actualizar, eliminar };

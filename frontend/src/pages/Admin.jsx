@@ -6,6 +6,7 @@ import PanelBloqueos from "../panels/Bloqueos.jsx";
 import PanelCitas from "../panels/Citas.jsx";
 import PanelClientes from "../panels/Clientes.jsx";
 import PanelReportes from "../panels/Reportes.jsx";
+import PanelServicios from "../panels/Servicios.jsx";
 import {
   clearSession,
   getStoredAdmin,
@@ -20,6 +21,7 @@ const TABS = [
   { id: "clientes", label: "Clientes", hint: "Historial" },
   { id: "reportes", label: "Reportes", hint: "Ingresos / no-shows" },
   { id: "bloqueos", label: "Bloqueos", hint: "Días sin servicio" },
+  { id: "servicios", label: "Servicios", hint: "Precios" },
   { id: "finanzas", label: "Caja", hint: "Manual" },
 ];
 
@@ -201,6 +203,7 @@ export default function Admin() {
           {tab === "clientes" && <PanelClientes />}
           {tab === "reportes" && <PanelReportes />}
           {tab === "bloqueos" && <PanelBloqueos />}
+          {tab === "servicios" && <PanelServicios />}
           {tab === "finanzas" && <PanelFinanzas />}
         </main>
       </div>
