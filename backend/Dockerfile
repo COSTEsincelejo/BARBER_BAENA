@@ -4,4 +4,5 @@ COPY package.json ./
 RUN npm install --omit=dev
 COPY . .
 EXPOSE 4000
-CMD ["node", "src/index.js"]
+# Crea el admin inicial si no existe y luego arranca la API
+CMD ["sh", "-c", "node src/scripts/seedAdmin.js; node src/index.js"]

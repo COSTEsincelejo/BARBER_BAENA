@@ -19,10 +19,10 @@ Aplicación web full-stack para gestionar una barbería:
 
 Para llamadas se usa el esquema `tel:`, que en celulares abre el marcador directamente.
 
-Configura el número de la barbería en `docker-compose.yml`:
-```yaml
-BARBERSHOP_WHATSAPP: "573001234567"   # sin +, sin espacios
-BARBERSHOP_PHONE: "+573001234567"
+Configura el número de la barbería en el archivo `.env`:
+```env
+BARBERSHOP_WHATSAPP=573001234567   # sin +, sin espacios
+BARBERSHOP_PHONE=+573001234567
 ```
 
 ## Cómo correr el proyecto
@@ -30,12 +30,16 @@ BARBERSHOP_PHONE: "+573001234567"
 Necesitas Docker y Docker Compose instalados.
 
 ```bash
-cd barberia-app
+cd BARBER_BAENA
+cp .env.example .env   # edita las claves: DB_PASSWORD, JWT_SECRET y ADMIN_PASSWORD
 docker compose up --build
 ```
 
+Las claves ya no están en `docker-compose.yml`: se leen del archivo `.env`, que no se sube a GitHub. Si falta alguna obligatoria, Docker Compose se detiene y te dice cuál.
+
 Esto levanta:
-- PostgreSQL en `localhost:5432` (con las tablas y servicios de ejemplo ya creados)
+- PostgreSQL en `localhost:5432` (con `schema.sql` y las migraciones `002` y `003` aplicadas automáticamente la primera vez)
+- El administrador inicial se crea solo al arrancar el backend, con `ADMIN_USERNAME` y `ADMIN_PASSWORD`
 - Backend (API) en `http://localhost:4000`
 - Frontend en `http://localhost:5173`
 
@@ -43,13 +47,16 @@ Abre `http://localhost:5173` en el navegador.
 
 ## Correr sin Docker (modo desarrollo manual)
 
-**Base de datos:** instala PostgreSQL localmente y ejecuta `backend/db/schema.sql` contra una base llamada `barberia_db`.
+**Base de datos:** instala PostgreSQL localmente y ejecuta, en este orden, `backend/db/schema.sql`, `backend/db/migrations/002_horarios_disponibilidad.sql` y `backend/db/migrations/003_admin_auth.sql` contra una base llamada `barberia_db`.
+
+> Si ya tenías una base creada con Docker antes de este cambio, las migraciones no se aplican solas (Postgres solo ejecuta los scripts de inicio con el volumen vacío). Aplícalas a mano o borra el volumen con `docker compose down -v` (esto borra los datos).
 
 **Backend:**
 ```bash
 cd backend
 npm install
 cp .env.example .env   # ajusta las variables si es necesario
+npm run seed:admin     # crea el administrador inicial
 npm run dev
 ```
 
@@ -63,8 +70,9 @@ npm run dev
 ## Estructura del proyecto
 
 ```
-barberia-app/
+BARBER_BAENA/
 ├── docker-compose.yml
+├── .env.example
 ├── backend/
 │   ├── db/schema.sql          # tablas + datos de ejemplo
 │   └── src/

@@ -1,21 +1,22 @@
-version: "3.9"
-
 services:
   db:
     image: postgres:16-alpine
     container_name: barberia_db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: barberia
-      POSTGRES_PASSWORD: barberia123
-      POSTGRES_DB: barberia_db
+      POSTGRES_USER: ${DB_USER:-barberia}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en el archivo .env}
+      POSTGRES_DB: ${DB_NAME:-barberia_db}
     ports:
       - "5432:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
-      - ./backend/db/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+      # Se ejecutan en orden alfabético solo al crear la base por primera vez
+      - ./backend/db/schema.sql:/docker-entrypoint-initdb.d/001_schema.sql
+      - ./backend/db/migrations/002_horarios_disponibilidad.sql:/docker-entrypoint-initdb.d/002_horarios_disponibilidad.sql
+      - ./backend/db/migrations/003_admin_auth.sql:/docker-entrypoint-initdb.d/003_admin_auth.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U barberia -d barberia_db"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -27,16 +28,16 @@ services:
     environment:
       DB_HOST: db
       DB_PORT: 5432
-      DB_USER: barberia
-      DB_PASSWORD: barberia123
-      DB_NAME: barberia_db
+      DB_USER: ${DB_USER:-barberia}
+      DB_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en el archivo .env}
+      DB_NAME: ${DB_NAME:-barberia_db}
       PORT: 4000
-      JWT_SECRET: "e1fc8995fbdaed0a7d6979427b35c3ccd4b1e36c526062558fe35c8c73a6f80c"
-      ADMIN_USERNAME: "admin"
-      ADMIN_PASSWORD: "BaenaTmp-Y9SrYYj3"
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el archivo .env}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Define ADMIN_PASSWORD en el archivo .env}
       # Número de WhatsApp de la barbería (formato internacional, sin +, sin espacios)
-      BARBERSHOP_WHATSAPP: "573001234567"
-      BARBERSHOP_PHONE: "+573001234567"
+      BARBERSHOP_WHATSAPP: ${BARBERSHOP_WHATSAPP:-573001234567}
+      BARBERSHOP_PHONE: ${BARBERSHOP_PHONE:-+573001234567}
     ports:
       - "4000:4000"
     depends_on:
