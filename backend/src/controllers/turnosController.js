@@ -3,15 +3,33 @@ const {
   linkWhatsApp,
   linkLlamada,
   mensajeConfirmacionTurno,
-  normalizarTelefono,
 } = require("../utils/contacto");
+const {
+  generarSlotsLaborales,
+  normalizarHora,
+  esHorarioLaboral,
+  esFechaPasada,
+} = require("../utils/horarios");
+const { esDiaBloqueado } = require("./bloqueosController");
+const { upsertCliente, normalizarTelefono } = require("./clientesController");
 
-const BARBERSHOP_WHATSAPP = process.env.BARBERSHOP_WHATSAPP || "573000000000";
-const BARBERSHOP_PHONE = process.env.BARBERSHOP_PHONE || "+573000000000";
+const BARBERSHOP_WHATSAPP = process.env.BARBERSHOP_WHATSAPP || "573114001414";
+const BARBERSHOP_PHONE = process.env.BARBERSHOP_PHONE || "+573114001414";
+const NEQUI_NUMERO = process.env.NEQUI_NUMERO || BARBERSHOP_WHATSAPP;
 
-// Listar turnos (opcionalmente filtrados por fecha o estado)
+function contactoTurno(clienteTelefono, mensaje) {
+  return {
+    whatsapp_barberia: linkWhatsApp(BARBERSHOP_WHATSAPP, mensaje),
+    llamar_barberia: linkLlamada(BARBERSHOP_PHONE),
+    whatsapp_cliente: clienteTelefono
+      ? linkWhatsApp(clienteTelefono, "Hola, te escribimos desde Baena Barber.")
+      : null,
+    llamar_cliente: clienteTelefono ? linkLlamada(clienteTelefono) : null,
+  };
+}
+
 async function listar(req, res) {
-  const { fecha, estado } = req.query;
+  const { fecha, estado, desde, hasta } = req.query;
   try {
     let query = `
       SELECT t.*, s.nombre AS servicio_nombre, s.precio AS servicio_precio
@@ -24,305 +42,281 @@ async function listar(req, res) {
       params.push(fecha);
       query += ` AND t.fecha = $${params.length}`;
     }
+    if (desde) {
+      params.push(desde);
+      query += ` AND t.fecha >= $${params.length}`;
+    }
+    if (hasta) {
+      params.push(hasta);
+      query += ` AND t.fecha <= $${params.length}`;
+    }
     if (estado) {
       params.push(estado);
       query += ` AND t.estado = $${params.length}`;
     }
-    query += " ORDER BY t.fecha, t.hora";
+    query += " ORDER BY t.fecha DESC, t.hora DESC";
     const { rows } = await pool.query(query, params);
-    res.json(rows);
+
+    const conContacto = rows.map((t) => ({
+      ...t,
+      contacto: contactoTurno(
+        t.cliente_telefono,
+        mensajeConfirmacionTurno(t, t.servicio_nombre)
+      ),
+    }));
+
+    res.json(conContacto);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Error al listar turnos" });
   }
 }
 
-function tiempoAMinutos(valor) {
-  if (valor == null) return null;
-  const match = String(valor).match(/^(\d{1,2}):(\d{2})/);
-  if (!match) return null;
-  return Number(match[1]) * 60 + Number(match[2]);
-}
-
-function minutosAHora(total) {
-  const h = Math.floor(total / 60);
-  const m = total % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
-
-function generarSlots(horaApertura, horaCierre, duracionMin) {
-  const inicio = tiempoAMinutos(horaApertura);
-  const fin = tiempoAMinutos(horaCierre);
-  const slots = [];
-  if (inicio == null || fin == null || !duracionMin || duracionMin <= 0) return slots;
-  for (let t = inicio; t + duracionMin <= fin; t += duracionMin) {
-    slots.push(minutosAHora(t));
-  }
-  return slots;
-}
-
-function aMinutos(valor) {
-  if (valor == null) return null;
-  if (typeof valor === "number" && Number.isFinite(valor)) return valor;
-  return tiempoAMinutos(valor);
-}
-
-// Intervalos medio-abiertos [inicio, fin). Acepta minutos o TIME/HH:MM.
-function slotSeTraslapa(slotInicioMin, duracionMin, otroInicio, otroFin) {
-  const bIni = aMinutos(otroInicio);
-  const bFin = aMinutos(otroFin);
-  if (bIni == null || bFin == null || slotInicioMin == null) return false;
-  return slotInicioMin < bFin && slotInicioMin + duracionMin > bIni;
-}
-
-function rangoOcupado(hora, duracionMin) {
-  const inicio = tiempoAMinutos(hora);
-  if (inicio == null) return null;
-  return { inicio, fin: inicio + Number(duracionMin) };
-}
-
-// Fecha y hora actuales en Colombia (el servidor puede estar en otra zona horaria)
-async function ahoraColombia(db) {
-  const { rows } = await db.query(
-    `SELECT to_char(NOW() AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD') AS hoy,
-            to_char(NOW() AT TIME ZONE 'America/Bogota', 'HH24:MI') AS hora`
-  );
-  return { hoy: rows[0].hoy, minutos: tiempoAMinutos(rows[0].hora) };
-}
-
-// Valida que un turno nuevo caiga dentro del horario de atención,
-// no esté en el pasado y no choque con un bloqueo. Devuelve un mensaje de error o null.
-async function validarHorarioTurno(db, fecha, hora, duracionMin) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(Date.parse(fecha))) {
-    return "fecha debe tener el formato YYYY-MM-DD";
-  }
-  const inicio = tiempoAMinutos(hora);
-  if (inicio == null) return "hora debe tener el formato HH:MM";
-
-  const ahora = await ahoraColombia(db);
-  if (fecha < ahora.hoy || (fecha === ahora.hoy && inicio <= ahora.minutos)) {
-    return "No se puede agendar en una fecha u hora que ya pasó.";
+/** GET /api/turnos/disponibilidad?fecha=YYYY-MM-DD */
+async function disponibilidad(req, res) {
+  const fecha = String(req.query.fecha || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+    return res.status(400).json({ error: "fecha (YYYY-MM-DD) es requerida" });
   }
 
-  const horario = await db.query(
-    `SELECT hora_apertura, hora_cierre FROM horarios_atencion
-     WHERE dia_semana = EXTRACT(DOW FROM $1::date)::int AND activo = TRUE`,
-    [fecha]
-  );
-  if (horario.rows.length === 0) return "La barbería no atiende ese día.";
-  const apertura = tiempoAMinutos(horario.rows[0].hora_apertura);
-  const cierre = tiempoAMinutos(horario.rows[0].hora_cierre);
-  if (inicio < apertura || inicio + duracionMin > cierre) {
-    return "Ese horario está fuera del horario de atención.";
-  }
-
-  const bloqueos = await db.query(
-    "SELECT hora_inicio, hora_fin FROM bloqueos WHERE fecha = $1::date",
-    [fecha]
-  );
-  const bloqueado = bloqueos.rows.some((b) =>
-    b.hora_inicio == null || slotSeTraslapa(inicio, duracionMin, b.hora_inicio, b.hora_fin)
-  );
-  if (bloqueado) return "Ese horario no está disponible, elige otro.";
-
-  return null;
-}
-
-// GET /api/turnos/disponibilidad?fecha=YYYY-MM-DD&servicio_id=ID
-async function consultarDisponibilidad(req, res) {
-  const { fecha, servicio_id } = req.query;
-  if (!fecha) {
-    return res.status(400).json({ error: "fecha es requerida (YYYY-MM-DD)" });
+  if (esFechaPasada(fecha)) {
+    return res.json({
+      fecha,
+      apertura: "09:30",
+      cierre: "18:00",
+      intervalo_min: 30,
+      pasado: true,
+      bloqueado: false,
+      slots: generarSlotsLaborales().map((hora) => ({
+        hora,
+        disponible: false,
+        motivo: "pasado",
+      })),
+    });
   }
 
   try {
-    const dow = await pool.query(
-      "SELECT EXTRACT(DOW FROM $1::date)::int AS dia_semana",
-      [fecha]
-    );
-    const diaSemana = dow.rows[0]?.dia_semana;
-
-    const horario = await pool.query(
-      `SELECT hora_apertura, hora_cierre
-       FROM horarios_atencion
-       WHERE dia_semana = $1 AND activo = TRUE`,
-      [diaSemana]
-    );
-    if (horario.rows.length === 0) {
-      return res.json({ disponible: false, motivo: "dia_cerrado", horarios: [] });
-    }
-
-    const bloqueoDia = await pool.query(
-      `SELECT id FROM bloqueos
-       WHERE fecha = $1::date AND hora_inicio IS NULL`,
-      [fecha]
-    );
-    if (bloqueoDia.rows.length > 0) {
-      return res.json({ disponible: false, motivo: "dia_bloqueado", horarios: [] });
-    }
-
-    let duracionMin = 30;
-    if (servicio_id) {
-      const servicio = await pool.query(
-        "SELECT duracion_min FROM servicios WHERE id = $1",
-        [servicio_id]
-      );
-      if (servicio.rows.length === 0) {
-        return res.status(404).json({ error: "Servicio no encontrado" });
-      }
-      duracionMin = Number(servicio.rows[0].duracion_min) || 30;
-    }
-
-    const { hora_apertura, hora_cierre } = horario.rows[0];
-    let slots = generarSlots(hora_apertura, hora_cierre, duracionMin);
-
-    const bloqueosParciales = await pool.query(
-      `SELECT hora_inicio, hora_fin FROM bloqueos
-       WHERE fecha = $1::date AND hora_inicio IS NOT NULL AND hora_fin IS NOT NULL`,
-      [fecha]
-    );
-    slots = slots.filter((slot) => {
-      const slotIni = tiempoAMinutos(slot);
-      return !bloqueosParciales.rows.some((b) =>
-        slotSeTraslapa(slotIni, duracionMin, b.hora_inicio, b.hora_fin)
-      );
-    });
-
-    const ocupados = await pool.query(
-      `SELECT t.hora, COALESCE(s.duracion_min, 30) AS duracion_min
-       FROM turnos t
-       LEFT JOIN servicios s ON s.id = t.servicio_id
-       WHERE t.fecha = $1::date AND t.estado IN ('pendiente','confirmado')`,
-      [fecha]
-    );
-    slots = slots.filter((slot) => {
-      const slotIni = tiempoAMinutos(slot);
-      return !ocupados.rows.some((t) => {
-        const rango = rangoOcupado(t.hora, t.duracion_min);
-        return rango && slotSeTraslapa(slotIni, duracionMin, rango.inicio, rango.fin);
+    if (await esDiaBloqueado(fecha)) {
+      return res.json({
+        fecha,
+        apertura: "09:30",
+        cierre: "18:00",
+        intervalo_min: 30,
+        pasado: false,
+        bloqueado: true,
+        slots: generarSlotsLaborales().map((hora) => ({
+          hora,
+          disponible: false,
+          motivo: "bloqueado",
+        })),
       });
+    }
+    const { rows } = await pool.query(
+      `SELECT to_char(hora, 'HH24:MI') AS hora
+       FROM turnos
+       WHERE fecha = $1 AND estado NOT IN ('cancelado', 'no_asistio')`,
+      [fecha]
+    );
+    const ocupados = new Set(rows.map((r) => r.hora));
+
+    const hoyStr = new Date().toISOString().slice(0, 10);
+    const ahoraMin =
+      hoyStr === fecha ? new Date().getHours() * 60 + new Date().getMinutes() : null;
+
+    const slots = generarSlotsLaborales().map((hora) => {
+      if (ocupados.has(hora)) {
+        return { hora, disponible: false, motivo: "ocupado" };
+      }
+      if (ahoraMin != null) {
+        const [hh, mm] = hora.split(":").map(Number);
+        if (hh * 60 + mm <= ahoraMin) {
+          return { hora, disponible: false, motivo: "pasado" };
+        }
+      }
+      return { hora, disponible: true, motivo: null };
     });
 
-    // Si es hoy, no ofrecer horas que ya pasaron
-    const ahora = await ahoraColombia(pool);
-    if (fecha < ahora.hoy) {
-      slots = [];
-    } else if (fecha === ahora.hoy) {
-      slots = slots.filter((slot) => tiempoAMinutos(slot) > ahora.minutos);
-    }
-
-    res.json({ disponible: true, horarios: slots });
+    res.json({
+      fecha,
+      apertura: "09:30",
+      cierre: "18:00",
+      intervalo_min: 30,
+      pasado: false,
+      bloqueado: false,
+      slots,
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Error al consultar disponibilidad" });
   }
 }
 
-// Crear turno + generar enlaces de contacto
 async function crear(req, res) {
-  const { cliente_nombre, cliente_telefono, servicio_id, barbero, fecha, hora, notas } = req.body;
-  if (!cliente_nombre || !cliente_telefono || !fecha || !hora) {
-    return res.status(400).json({ error: "cliente_nombre, cliente_telefono, fecha y hora son requeridos" });
-  }
-  const telefono = normalizarTelefono(cliente_telefono);
-  if (!telefono) {
-    return res.status(400).json({ error: "El celular debe tener 10 dígitos y empezar por 3 (ej: 3001234567)." });
-  }
+  const {
+    cliente_nombre,
+    cliente_telefono,
+    servicio_id,
+    barbero,
+    fecha,
+    hora,
+    notas,
+    pago_metodo,
+  } = req.body;
 
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    // Serializa todas las creaciones del mismo día (el traslape ya no es solo hora exacta).
-    await client.query("SELECT pg_advisory_xact_lock(hashtext($1::text))", [fecha]);
-
-    let duracionNueva = 30;
-    let servicioNombre = null;
-    if (servicio_id) {
-      const s = await client.query(
-        "SELECT nombre, duracion_min FROM servicios WHERE id = $1 AND activo = TRUE",
-        [servicio_id]
-      );
-      if (s.rows.length === 0) {
-        await client.query("ROLLBACK");
-        return res.status(400).json({ error: "El servicio elegido no existe o ya no está disponible." });
-      }
-      servicioNombre = s.rows[0].nombre;
-      duracionNueva = Number(s.rows[0].duracion_min) || 30;
-    }
-
-    const errorHorario = await validarHorarioTurno(client, fecha, hora, duracionNueva);
-    if (errorHorario) {
-      await client.query("ROLLBACK");
-      return res.status(400).json({ error: errorHorario });
-    }
-
-    const ocupados = await client.query(
-      `SELECT t.id, t.hora, COALESCE(s.duracion_min, 30) AS duracion_min
-       FROM turnos t
-       LEFT JOIN servicios s ON s.id = t.servicio_id
-       WHERE t.fecha = $1 AND t.estado IN ('pendiente','confirmado')
-       FOR UPDATE OF t`,
-      [fecha]
-    );
-    const nuevaIni = tiempoAMinutos(hora);
-    const hayTraslape = ocupados.rows.some((t) => {
-      const rango = rangoOcupado(t.hora, t.duracion_min);
-      return rango && slotSeTraslapa(nuevaIni, duracionNueva, rango.inicio, rango.fin);
+  if (!cliente_nombre || !fecha || !hora || !servicio_id) {
+    return res.status(400).json({
+      error: "cliente_nombre, fecha, hora y servicio_id son requeridos",
     });
-    if (hayTraslape) {
-      await client.query("ROLLBACK");
-      return res.status(409).json({ error: "Ese horario ya no está disponible, elige otro." });
+  }
+
+  const fechaNorm = String(fecha).slice(0, 10);
+  const horaNorm = normalizarHora(hora);
+  const telNorm = normalizarTelefono(cliente_telefono);
+
+  if (esFechaPasada(fechaNorm)) {
+    return res.status(400).json({ error: "No se pueden agendar citas en días pasados" });
+  }
+
+  if (await esDiaBloqueado(fechaNorm)) {
+    return res.status(400).json({ error: "Ese día no hay servicio (día bloqueado)" });
+  }
+
+  if (!horaNorm || !esHorarioLaboral(horaNorm)) {
+    return res.status(400).json({
+      error: "La hora debe estar entre 09:30 y 18:00 en intervalos de 30 minutos",
+    });
+  }
+
+  try {
+    const servicio = await pool.query(
+      "SELECT id, nombre, precio FROM servicios WHERE id = $1 AND activo = TRUE",
+      [servicio_id]
+    );
+    if (servicio.rows.length === 0) {
+      return res.status(400).json({ error: "Debes seleccionar un servicio válido" });
     }
 
-    const { rows } = await client.query(
-      `INSERT INTO turnos (cliente_nombre, cliente_telefono, servicio_id, barbero, fecha, hora, notas)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [cliente_nombre.trim(), telefono, servicio_id || null, barbero || null, fecha, hora, notas || null]
+    const conflicto = await pool.query(
+      `SELECT id FROM turnos
+       WHERE fecha = $1 AND to_char(hora, 'HH24:MI') = $2
+         AND estado NOT IN ('cancelado', 'no_asistio')
+       LIMIT 1`,
+      [fechaNorm, horaNorm]
+    );
+    if (conflicto.rows.length > 0) {
+      return res.status(409).json({
+        error: "Ese horario ya está ocupado. Elige otra hora.",
+      });
+    }
+
+    const cliente = await upsertCliente({
+      nombre: cliente_nombre,
+      telefono: telNorm,
+    });
+
+    const metodo = pago_metodo === "nequi" ? "nequi" : null;
+
+    const { rows } = await pool.query(
+      `INSERT INTO turnos
+         (cliente_nombre, cliente_telefono, cliente_id, servicio_id, barbero, fecha, hora, notas, estado, monto, pago_metodo, pago_estado)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pendiente',$9,$10,'pendiente') RETURNING *`,
+      [
+        cliente_nombre,
+        telNorm || "",
+        cliente?.id || null,
+        servicio_id,
+        barbero || null,
+        fechaNorm,
+        horaNorm,
+        notas || null,
+        servicio.rows[0].precio,
+        metodo,
+      ]
     );
     const turno = rows[0];
+    const mensaje = mensajeConfirmacionTurno(turno, servicio.rows[0].nombre);
+    const monto = Number(servicio.rows[0].precio);
 
-    await client.query("COMMIT");
-
-    const mensaje = mensajeConfirmacionTurno(turno, servicioNombre);
+    const nequiMsg =
+      `Hola, agendé en Baena Barber.\n` +
+      `Voy a pagar por Nequi $${monto.toLocaleString("es-CO")}\n` +
+      `Servicio: ${servicio.rows[0].nombre}\n` +
+      `Fecha: ${fechaNorm} ${horaNorm}\n` +
+      `Cliente: ${cliente_nombre}`;
 
     res.status(201).json({
-      turno,
-      contacto: {
-        whatsapp_barberia: linkWhatsApp(BARBERSHOP_WHATSAPP, mensaje),
-        llamar_barberia: linkLlamada(BARBERSHOP_PHONE),
-        whatsapp_cliente: linkWhatsApp(telefono, "Hola, te confirmamos tu turno en la barbería."),
-        llamar_cliente: linkLlamada(`+${telefono}`),
+      turno: {
+        ...turno,
+        servicio_nombre: servicio.rows[0].nombre,
+        servicio_precio: servicio.rows[0].precio,
+      },
+      contacto: contactoTurno(telNorm, mensaje),
+      pago: {
+        metodo_sugerido: "nequi",
+        nequi_numero: NEQUI_NUMERO,
+        monto,
+        instrucciones:
+          `Envía $${monto.toLocaleString("es-CO")} por Nequi al ${NEQUI_NUMERO} y avisa por WhatsApp.`,
+        whatsapp_pago: linkWhatsApp(BARBERSHOP_WHATSAPP, nequiMsg),
       },
     });
   } catch (err) {
-    try {
-      await client.query("ROLLBACK");
-    } catch (_) {
-      /* ignore rollback errors */
-    }
     console.error(err);
+    if (err.code === "23505") {
+      return res.status(409).json({
+        error: "Ese horario ya está ocupado. Elige otra hora.",
+      });
+    }
     res.status(500).json({ error: "Error al crear turno" });
-  } finally {
-    client.release();
   }
 }
 
-// Actualizar estado del turno (pendiente, confirmado, completado, cancelado)
 async function actualizarEstado(req, res) {
   const { id } = req.params;
   const { estado } = req.body;
-  const validos = ["pendiente", "confirmado", "completado", "cancelado"];
+  const validos = [
+    "pendiente",
+    "confirmado",
+    "completado",
+    "cancelado",
+    "no_asistio",
+  ];
   if (!validos.includes(estado)) {
-    return res.status(400).json({ error: `estado debe ser uno de: ${validos.join(", ")}` });
+    return res
+      .status(400)
+      .json({ error: `estado debe ser uno de: ${validos.join(", ")}` });
   }
+
   try {
+    if (!["cancelado", "no_asistio"].includes(estado)) {
+      const actual = await pool.query("SELECT fecha, hora FROM turnos WHERE id = $1", [
+        id,
+      ]);
+      if (actual.rows[0]) {
+        const conf = await pool.query(
+          `SELECT id FROM turnos
+           WHERE fecha = $1 AND hora = $2
+             AND estado NOT IN ('cancelado', 'no_asistio')
+             AND id <> $3
+           LIMIT 1`,
+          [actual.rows[0].fecha, actual.rows[0].hora, id]
+        );
+        if (conf.rows.length > 0) {
+          return res.status(409).json({
+            error: "Ya existe otra cita activa en ese horario",
+          });
+        }
+      }
+    }
+
     const { rows } = await pool.query(
       "UPDATE turnos SET estado = $1 WHERE id = $2 RETURNING *",
       [estado, id]
     );
-    if (rows.length === 0) return res.status(404).json({ error: "Turno no encontrado" });
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Turno no encontrado" });
+    }
 
-    // Si se marca como completado, registrar automáticamente el ingreso
     if (estado === "completado") {
       const turno = rows[0];
       const existe = await pool.query(
@@ -330,13 +324,30 @@ async function actualizarEstado(req, res) {
         [id]
       );
       if (existe.rows.length === 0 && turno.servicio_id) {
-        const servicio = await pool.query("SELECT nombre, precio FROM servicios WHERE id = $1", [turno.servicio_id]);
+        const servicio = await pool.query(
+          "SELECT nombre, precio FROM servicios WHERE id = $1",
+          [turno.servicio_id]
+        );
         if (servicio.rows[0]) {
+          const monto = turno.monto != null ? turno.monto : servicio.rows[0].precio;
           await pool.query(
             `INSERT INTO movimientos_financieros (tipo, concepto, monto, fecha, turno_id)
              VALUES ('ingreso', $1, $2, CURRENT_DATE, $3)`,
-            [`Servicio: ${servicio.rows[0].nombre} - ${turno.cliente_nombre}`, servicio.rows[0].precio, id]
+            [
+              `Servicio: ${servicio.rows[0].nombre} — ${turno.cliente_nombre}`,
+              monto,
+              id,
+            ]
           );
+          if (turno.pago_estado !== "pagado") {
+            await pool.query(
+              `UPDATE turnos SET pago_estado = 'pagado',
+                 pago_metodo = COALESCE(pago_metodo, 'efectivo')
+               WHERE id = $1`,
+              [id]
+            );
+            rows[0].pago_estado = "pagado";
+          }
         }
       }
     }
@@ -344,7 +355,41 @@ async function actualizarEstado(req, res) {
     res.json(rows[0]);
   } catch (err) {
     console.error(err);
+    if (err.code === "23505") {
+      return res.status(409).json({
+        error: "Ya existe otra cita activa en ese horario",
+      });
+    }
     res.status(500).json({ error: "Error al actualizar el turno" });
+  }
+}
+
+async function marcarPago(req, res) {
+  const { id } = req.params;
+  const { pago_estado, pago_metodo, pago_referencia } = req.body;
+  const estados = ["pendiente", "pagado", "anulado"];
+  if (pago_estado && !estados.includes(pago_estado)) {
+    return res.status(400).json({ error: "pago_estado inválido" });
+  }
+  try {
+    const { rows } = await pool.query(
+      `UPDATE turnos SET
+         pago_estado = COALESCE($1, pago_estado),
+         pago_metodo = COALESCE($2, pago_metodo),
+         pago_referencia = COALESCE($3, pago_referencia)
+       WHERE id = $4 RETURNING *`,
+      [
+        pago_estado || null,
+        pago_metodo || null,
+        pago_referencia || null,
+        id,
+      ]
+    );
+    if (!rows[0]) return res.status(404).json({ error: "Turno no encontrado" });
+    res.json(rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al actualizar el pago" });
   }
 }
 
@@ -359,4 +404,11 @@ async function eliminar(req, res) {
   }
 }
 
-module.exports = { listar, consultarDisponibilidad, crear, actualizarEstado, eliminar };
+module.exports = {
+  listar,
+  disponibilidad,
+  crear,
+  actualizarEstado,
+  marcarPago,
+  eliminar,
+};
