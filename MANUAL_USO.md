@@ -66,7 +66,7 @@ Servicios y precios:
 
 1. Ve a `/admin`.
 2. Usuario: `admin`
-3. Contraseña: `baena2026` (cámbiala en producción con `ADMIN_PASSWORD`)
+3. Contraseña: la definida en la variable `ADMIN_PASSWORD` del servidor
 4. Pulsa **Iniciar sesión**.
 5. Para salir: **Cerrar sesión**.
 

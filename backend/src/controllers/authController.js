@@ -4,7 +4,13 @@ const { signAdminToken } = require("../middleware/auth");
 
 async function ensureDefaultAdmin() {
   const usuario = process.env.ADMIN_USER || "admin";
-  const password = process.env.ADMIN_PASSWORD || "baena2026";
+  const password = process.env.ADMIN_PASSWORD;
+  if (!password) {
+    console.warn(
+      "ADMIN_PASSWORD no está definida: no se crea el admin inicial. Defínela y reinicia."
+    );
+    return;
+  }
   try {
     const { rows } = await pool.query("SELECT id FROM admins WHERE usuario = $1", [
       usuario,

@@ -117,8 +117,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_bloqueos_dia_semana
     ON dias_bloqueados (dia_semana)
     WHERE tipo = 'dia_semana';
 
-INSERT INTO servicios (nombre, precio, duracion_min) VALUES
+-- Solo si la tabla está vacía, para que correr el esquema otra vez no duplique servicios
+INSERT INTO servicios (nombre, precio, duracion_min)
+SELECT nombre, precio, duracion_min FROM (VALUES
     ('Corte', 17000, 30),
     ('Barba', 10000, 20),
     ('Corte + Barba', 27000, 45)
-ON CONFLICT DO NOTHING;
+) AS v(nombre, precio, duracion_min)
+WHERE NOT EXISTS (SELECT 1 FROM servicios);

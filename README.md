@@ -25,7 +25,7 @@ BARBER_BAENA/
 | `/` | Cliente | Calendario 9:30–18:00 · Corte/Barba/Combo · WhatsApp al confirmar · pago Nequi |
 | `/admin` | Admin | Login → Citas, Clientes (historial), Reportes, Bloqueos, Caja |
 
-Admin por defecto: usuario `admin` / contraseña `baena2026` (`ADMIN_USER` / `ADMIN_PASSWORD`).
+Admin: usuario `admin` (`ADMIN_USER`) y la contraseña que definas en `ADMIN_PASSWORD`. Si no la defines, no se crea el admin.
 
 ## Funciones nuevas
 
@@ -63,7 +63,7 @@ BARBERSHOP_WHATSAPP=573114001414
 BARBERSHOP_PHONE=+573114001414
 NEQUI_NUMERO=573114001414
 ADMIN_USER=admin
-ADMIN_PASSWORD=baena2026
+ADMIN_PASSWORD=tu-contraseña-segura
 JWT_SECRET=cambia-esto
 ```
 

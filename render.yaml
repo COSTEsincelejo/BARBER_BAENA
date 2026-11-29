@@ -4,7 +4,7 @@ services:
     runtime: node
     rootDir: backend
     buildCommand: npm install
-    startCommand: npm start
+    startCommand: npm run start:prod
     envVars:
       - key: DATABASE_URL
         sync: false
@@ -13,7 +13,7 @@ services:
       - key: ADMIN_USER
         value: admin
       - key: ADMIN_PASSWORD
-        value: baena2026
+        sync: false
       - key: BARBERSHOP_WHATSAPP
         value: "573114001414"
       - key: BARBERSHOP_PHONE

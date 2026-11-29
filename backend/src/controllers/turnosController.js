@@ -9,6 +9,7 @@ const {
   normalizarHora,
   esHorarioLaboral,
   esFechaPasada,
+  esHoraPasada,
 } = require("../utils/horarios");
 const { esDiaBloqueado } = require("./bloqueosController");
 const { upsertCliente, normalizarTelefono } = require("./clientesController");
@@ -119,19 +120,12 @@ async function disponibilidad(req, res) {
     );
     const ocupados = new Set(rows.map((r) => r.hora));
 
-    const hoyStr = new Date().toISOString().slice(0, 10);
-    const ahoraMin =
-      hoyStr === fecha ? new Date().getHours() * 60 + new Date().getMinutes() : null;
-
     const slots = generarSlotsLaborales().map((hora) => {
       if (ocupados.has(hora)) {
         return { hora, disponible: false, motivo: "ocupado" };
       }
-      if (ahoraMin != null) {
-        const [hh, mm] = hora.split(":").map(Number);
-        if (hh * 60 + mm <= ahoraMin) {
-          return { hora, disponible: false, motivo: "pasado" };
-        }
+      if (esHoraPasada(fecha, hora)) {
+        return { hora, disponible: false, motivo: "pasado" };
       }
       return { hora, disponible: true, motivo: null };
     });
@@ -185,6 +179,10 @@ async function crear(req, res) {
     return res.status(400).json({
       error: "La hora debe estar entre 09:30 y 18:00 en intervalos de 30 minutos",
     });
+  }
+
+  if (esHoraPasada(fechaNorm, horaNorm)) {
+    return res.status(400).json({ error: "Esa hora ya pasó. Elige una hora más tarde." });
   }
 
   try {

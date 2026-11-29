@@ -23,6 +23,8 @@ WHERE lower(nombre) = 'barba';
 UPDATE servicios SET precio = 27000, duracion_min = 45, activo = TRUE
 WHERE lower(nombre) = 'corte + barba';
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_turnos_fecha_hora_activos
+-- Un solo turno activo por fecha y hora (cancelado y no_asistio liberan el cupo)
+DROP INDEX IF EXISTS idx_turnos_fecha_hora_activos;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_turnos_fecha_hora_ocupados
     ON turnos (fecha, hora)
-    WHERE estado <> 'cancelado';
+    WHERE estado NOT IN ('cancelado', 'no_asistio');

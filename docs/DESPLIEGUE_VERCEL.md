@@ -40,7 +40,7 @@ WhatsApp de citas: **3114001414** (`573114001414`).
 DATABASE_URL=postgresql://...la-de-neon...
 JWT_SECRET=pon-una-clave-larga-y-secreta
 ADMIN_USER=admin
-ADMIN_PASSWORD=baena2026
+ADMIN_PASSWORD=tu-contraseña-segura
 BARBERSHOP_WHATSAPP=573114001414
 BARBERSHOP_PHONE=+573114001414
 NEQUI_NUMERO=573114001414
@@ -99,7 +99,7 @@ ALLOWED_ORIGINS=https://baena-barber.vercel.app
 | Cliente | `https://tu-app.vercel.app/` |
 | Admin | `https://tu-app.vercel.app/admin` |
 | Usuario | `admin` |
-| Contraseña | `baena2026` |
+| Contraseña | la de `ADMIN_PASSWORD` |
 
 Agenda una cita de prueba: debe abrirse WhatsApp al **3114001414**.
 
@@ -142,4 +142,4 @@ Si usas otra rama (`main`), en Vercel/Render elige esa rama como Production Bran
 2. **Render** → Web Service en carpeta `backend` → pegar variables → anotar URL API  
 3. **Vercel** → proyecto con `frontend` → `VITE_API_URL` = URL de Render + `/api`  
 4. Poner URL de Vercel en `ALLOWED_ORIGINS` de Render  
-5. Entrar a `/admin` con `admin` / `baena2026`
+5. Entrar a `/admin` con `admin` y la contraseña de `ADMIN_PASSWORD`

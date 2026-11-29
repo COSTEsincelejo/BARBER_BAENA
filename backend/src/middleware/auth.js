@@ -1,6 +1,11 @@
+const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 
-const JWT_SECRET = process.env.JWT_SECRET || "baena-barber-dev-secret-change-me";
+// Sin JWT_SECRET se usa una clave aleatoria: funciona, pero las sesiones se cierran al reiniciar.
+const JWT_SECRET =
+  process.env.JWT_SECRET ||
+  (console.warn("JWT_SECRET no está definida: se usa una clave temporal aleatoria."),
+  crypto.randomBytes(32).toString("hex"));
 const JWT_EXPIRES = process.env.JWT_EXPIRES || "7d";
 
 function signAdminToken(admin) {

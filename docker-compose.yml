@@ -34,7 +34,7 @@ services:
       BARBERSHOP_WHATSAPP: "573114001414"
       BARBERSHOP_PHONE: "+573114001414"
       ADMIN_USER: admin
-      ADMIN_PASSWORD: baena2026
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-cambia-esta-clave}
       JWT_SECRET: baena-barber-compose-secret
       NEQUI_NUMERO: "573114001414"
     ports:
