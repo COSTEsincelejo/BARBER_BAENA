@@ -4,14 +4,8 @@ const {
   linkLlamada,
   mensajeConfirmacionTurno,
 } = require("../utils/contacto");
-const {
-  generarSlotsLaborales,
-  normalizarHora,
-  esHorarioLaboral,
-  esFechaPasada,
-  esHoraPasada,
-} = require("../utils/horarios");
-const { esDiaBloqueado } = require("./bloqueosController");
+const { normalizarHora, esFechaPasada, esHoraPasada } = require("../utils/horarios");
+const { agendaDelDia } = require("../utils/agenda");
 const { upsertCliente, normalizarTelefono } = require("./clientesController");
 
 const BARBERSHOP_WHATSAPP = process.env.BARBERSHOP_WHATSAPP || "573114001414";
@@ -79,65 +73,15 @@ async function disponibilidad(req, res) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
     return res.status(400).json({ error: "fecha (YYYY-MM-DD) es requerida" });
   }
-
-  if (esFechaPasada(fecha)) {
-    return res.json({
-      fecha,
-      apertura: "09:30",
-      cierre: "18:00",
-      intervalo_min: 30,
-      pasado: true,
-      bloqueado: false,
-      slots: generarSlotsLaborales().map((hora) => ({
-        hora,
-        disponible: false,
-        motivo: "pasado",
-      })),
-    });
-  }
-
   try {
-    if (await esDiaBloqueado(fecha)) {
-      return res.json({
-        fecha,
-        apertura: "09:30",
-        cierre: "18:00",
-        intervalo_min: 30,
-        pasado: false,
-        bloqueado: true,
-        slots: generarSlotsLaborales().map((hora) => ({
-          hora,
-          disponible: false,
-          motivo: "bloqueado",
-        })),
-      });
-    }
-    const { rows } = await pool.query(
-      `SELECT to_char(hora, 'HH24:MI') AS hora
-       FROM turnos
-       WHERE fecha = $1 AND estado NOT IN ('cancelado', 'no_asistio')`,
-      [fecha]
-    );
-    const ocupados = new Set(rows.map((r) => r.hora));
-
-    const slots = generarSlotsLaborales().map((hora) => {
-      if (ocupados.has(hora)) {
-        return { hora, disponible: false, motivo: "ocupado" };
-      }
-      if (esHoraPasada(fecha, hora)) {
-        return { hora, disponible: false, motivo: "pasado" };
-      }
-      return { hora, disponible: true, motivo: null };
-    });
-
+    const agenda = await agendaDelDia(fecha);
     res.json({
-      fecha,
-      apertura: "09:30",
-      cierre: "18:00",
-      intervalo_min: 30,
-      pasado: false,
-      bloqueado: false,
-      slots,
+      ...agenda,
+      // nombres que ya usaba el frontend
+      apertura: agenda.primer_turno,
+      cierre: agenda.ultimo_turno,
+      pasado: esFechaPasada(fecha),
+      bloqueado: agenda.cerrado,
     });
   } catch (err) {
     console.error(err);
@@ -171,13 +115,17 @@ async function crear(req, res) {
     return res.status(400).json({ error: "No se pueden agendar citas en días pasados" });
   }
 
-  if (await esDiaBloqueado(fechaNorm)) {
-    return res.status(400).json({ error: "Ese día no hay servicio (día bloqueado)" });
+  if (!horaNorm) {
+    return res.status(400).json({ error: "Hora inválida" });
   }
 
-  if (!horaNorm || !esHorarioLaboral(horaNorm)) {
+  const agenda = await agendaDelDia(fechaNorm);
+  if (agenda.cerrado) {
+    return res.status(400).json({ error: "Ese día no hay servicio. Elige otro día." });
+  }
+  if (!agenda.slots.some((s) => s.hora === horaNorm)) {
     return res.status(400).json({
-      error: "La hora debe estar entre 09:30 y 18:00 en intervalos de 30 minutos",
+      error: "Esa hora no está disponible en el horario de atención. Elige otra hora.",
     });
   }
 

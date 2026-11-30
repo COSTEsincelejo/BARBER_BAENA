@@ -1,7 +1,5 @@
-/** Horario laboral Baena Barber: 9:30 a.m. – 6:00 p.m., cada 30 min */
+/** Utilidades de horas y fechas (zona horaria de Colombia). Turnos cada 30 minutos. */
 
-const APERTURA_MIN = 9 * 60 + 30; // 09:30
-const CIERRE_MIN = 18 * 60; // 18:00
 const INTERVALO = 30;
 
 function minutosAHora(total) {
@@ -10,24 +8,27 @@ function minutosAHora(total) {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-function generarSlotsLaborales() {
-  const slots = [];
-  for (let t = APERTURA_MIN; t <= CIERRE_MIN; t += INTERVALO) {
-    slots.push(minutosAHora(t));
-  }
-  return slots;
+/** "13:30" → 810. Acepta "24:00" (1440) para marcar el final del día. null si no es válida. */
+function horaAMinutos(hora) {
+  const s = String(hora || "").slice(0, 5);
+  if (!/^\d{2}:\d{2}$/.test(s)) return null;
+  const [h, m] = s.split(":").map(Number);
+  if (m > 59 || h > 24 || (h === 24 && m !== 0)) return null;
+  return h * 60 + m;
 }
 
 function normalizarHora(hora) {
-  const s = String(hora || "").slice(0, 5);
-  if (!/^\d{2}:\d{2}$/.test(s)) return null;
-  return s;
+  const min = horaAMinutos(hora);
+  return min == null || min >= 1440 ? null : minutosAHora(min);
 }
 
-function esHorarioLaboral(hora) {
-  const h = normalizarHora(hora);
-  if (!h) return false;
-  return generarSlotsLaborales().includes(h);
+/** Horas de inicio de turno entre el primer y el último turno (ambos incluidos) */
+function slotsEntre(primerMin, ultimoMin) {
+  const slots = [];
+  for (let t = primerMin; t <= ultimoMin && t < 1440; t += INTERVALO) {
+    slots.push(minutosAHora(t));
+  }
+  return slots;
 }
 
 /** Fecha (YYYY-MM-DD) y minutos del día actuales en Colombia, sin importar la zona del servidor */
@@ -61,18 +62,23 @@ function esFechaPasada(fechaStr) {
 function esHoraPasada(fechaStr, hora) {
   const ahora = ahoraColombia();
   if (String(fechaStr).slice(0, 10) !== ahora.fecha) return false;
-  const [hh, mm] = String(hora).slice(0, 5).split(":").map(Number);
-  return hh * 60 + mm <= ahora.minutos;
+  return horaAMinutos(hora) <= ahora.minutos;
+}
+
+/** Día de la semana (0 = domingo) de una fecha "YYYY-MM-DD", sin depender de la zona horaria */
+function diaSemana(fechaStr) {
+  const [y, m, d] = String(fechaStr).slice(0, 10).split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 }
 
 module.exports = {
-  generarSlotsLaborales,
+  INTERVALO,
+  minutosAHora,
+  horaAMinutos,
   normalizarHora,
-  esHorarioLaboral,
+  slotsEntre,
+  ahoraColombia,
   esFechaPasada,
   esHoraPasada,
-  ahoraColombia,
-  APERTURA_MIN,
-  CIERRE_MIN,
-  INTERVALO,
+  diaSemana,
 };

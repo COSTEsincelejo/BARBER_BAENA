@@ -3,6 +3,7 @@ const router = express.Router();
 const { requireAdmin } = require("../middleware/auth");
 const turnos = require("../controllers/turnosController");
 const bloqueos = require("../controllers/bloqueosController");
+const horario = require("../controllers/horarioController");
 const finanzas = require("../controllers/finanzasController");
 const cotizaciones = require("../controllers/cotizacionesController");
 const servicios = require("../controllers/serviciosController");
@@ -29,6 +30,13 @@ router.get("/reportes", reportes.resumen);
 router.get("/bloqueos", bloqueos.listarAdmin);
 router.post("/bloqueos", bloqueos.crear);
 router.delete("/bloqueos/:id", bloqueos.eliminar);
+
+// Horario de atención y bloqueos por horas
+router.get("/horario", horario.obtener);
+router.put("/horario", horario.guardar);
+router.get("/bloqueos-horas", horario.listarBloqueosHoras);
+router.post("/bloqueos-horas", horario.crearBloqueoHoras);
+router.delete("/bloqueos-horas/:id", horario.eliminarBloqueoHoras);
 
 // Finanzas / cotizaciones / servicios (solo admin)
 router.get("/finanzas", finanzas.listar);

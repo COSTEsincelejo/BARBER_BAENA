@@ -81,6 +81,17 @@ export const getReportes = (params = {}) => {
   return request(`/admin/reportes${qs ? `?${qs}` : ""}`, {}, { auth: true });
 };
 
+// Admin — horario de atención y bloqueos por horas
+export const getHorario = () => request("/admin/horario", {}, { auth: true });
+export const guardarHorario = (dias) =>
+  request("/admin/horario", { method: "PUT", body: JSON.stringify(dias) }, { auth: true });
+export const getBloqueosHoras = () =>
+  request("/admin/bloqueos-horas", {}, { auth: true });
+export const crearBloqueoHoras = (data) =>
+  request("/admin/bloqueos-horas", { method: "POST", body: JSON.stringify(data) }, { auth: true });
+export const eliminarBloqueoHoras = (id) =>
+  request(`/admin/bloqueos-horas/${id}`, { method: "DELETE" }, { auth: true });
+
 // Admin — bloqueos
 export const getBloqueosAdmin = () =>
   request("/admin/bloqueos", {}, { auth: true });

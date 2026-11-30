@@ -9,7 +9,7 @@ import {
 import Calendario from "../components/Calendario.jsx";
 import SelectorHora from "../components/SelectorHora.jsx";
 import BrandMark from "../components/BrandMark.jsx";
-import { slotsConEstadoLocal, formatHoraAmPm, formatFechaLarga } from "../utils/horarios.js";
+import { formatHoraAmPm, formatFechaLarga } from "../utils/horarios.js";
 
 const emptyForm = {
   cliente_nombre: "",
@@ -53,6 +53,7 @@ export default function Cliente() {
   });
   const [slots, setSlots] = useState([]);
   const [bloqueos, setBloqueos] = useState({ fechas: [], dias_semana: [] });
+  const [infoDia, setInfoDia] = useState(null);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [msg, setMsg] = useState("");
   const [pagoInfo, setPagoInfo] = useState(null);
@@ -118,17 +119,20 @@ export default function Cliente() {
       return;
     }
 
-    setSlots(slotsConEstadoLocal(form.fecha));
+    setSlots([]);
+    setInfoDia(null);
     setLoadingSlots(true);
 
     let cancelled = false;
     getDisponibilidad(form.fecha)
       .then((data) => {
-        if (!cancelled && Array.isArray(data.slots) && data.slots.length) {
-          setSlots(data.slots);
-        }
+        if (cancelled) return;
+        setSlots(Array.isArray(data.slots) ? data.slots : []);
+        setInfoDia(data);
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setInfoDia({ error: true });
+      })
       .finally(() => {
         if (!cancelled) setLoadingSlots(false);
       });
@@ -390,10 +394,17 @@ export default function Cliente() {
                   onChange={(hora) => setForm((f) => ({ ...f, hora }))}
                 />
               )}
-              <p className="muted slot-legend">
-                Atención 9:30 a.m. – 6:00 p.m. · cada 30 min · tachado = ocupado /
-                pasado
-              </p>
+              {form.fecha && infoDia && !loadingSlots && (
+                <p className="muted slot-legend">
+                  {infoDia.error
+                    ? "No pudimos cargar los horarios. Revisa tu conexión e intenta de nuevo."
+                    : infoDia.cerrado
+                      ? "Ese día no hay servicio. Elige otro día."
+                      : slots.length === 0
+                        ? "No quedan horarios disponibles ese día."
+                        : `Atención ${formatHoraAmPm(infoDia.primer_turno)} – ${formatHoraAmPm(infoDia.ultimo_turno)} · cada 30 min · tachado = ocupado / pasado`}
+                </p>
+              )}
             </div>
           </div>
 

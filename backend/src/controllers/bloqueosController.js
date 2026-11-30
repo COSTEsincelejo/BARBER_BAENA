@@ -1,4 +1,5 @@
 const pool = require("../db");
+const { diasCerrados } = require("../utils/agenda");
 
 const NOMBRES_DIA = [
   "Domingo",
@@ -22,7 +23,9 @@ async function listarPublico(_req, res) {
     const dias_semana = rows
       .filter((r) => r.tipo === "dia_semana" && r.dia_semana != null)
       .map((r) => Number(r.dia_semana));
-    res.json({ fechas, dias_semana });
+    // Los días que el horario de atención marca como cerrados también se bloquean
+    const cerrados = await diasCerrados();
+    res.json({ fechas, dias_semana: [...new Set([...dias_semana, ...cerrados])] });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Error al listar bloqueos" });
