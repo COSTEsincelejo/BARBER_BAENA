@@ -48,9 +48,7 @@ CREATE INDEX IF NOT EXISTS idx_turnos_fecha ON turnos(fecha);
 CREATE INDEX IF NOT EXISTS idx_turnos_estado ON turnos(estado);
 CREATE INDEX IF NOT EXISTS idx_turnos_cliente ON turnos(cliente_id);
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_turnos_fecha_hora_activos
-    ON turnos (fecha, hora)
-    WHERE estado NOT IN ('cancelado', 'no_asistio');
+-- El índice anti doble reserva es por barbero: ver migrate_barberos.sql
 
 CREATE TABLE IF NOT EXISTS cotizaciones (
     id SERIAL PRIMARY KEY,

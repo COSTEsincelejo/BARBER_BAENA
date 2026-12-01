@@ -27,8 +27,4 @@ ALTER TABLE turnos DROP CONSTRAINT IF EXISTS turnos_estado_check;
 ALTER TABLE turnos ADD CONSTRAINT turnos_estado_check
     CHECK (estado IN ('pendiente', 'confirmado', 'completado', 'cancelado', 'no_asistio'));
 
--- El slot se libera si canceló o no asistió
-DROP INDEX IF EXISTS idx_turnos_fecha_hora_activos;
-CREATE UNIQUE INDEX IF NOT EXISTS idx_turnos_fecha_hora_activos
-    ON turnos (fecha, hora)
-    WHERE estado NOT IN ('cancelado', 'no_asistio');
+-- El índice anti doble reserva es por barbero: ver migrate_barberos.sql

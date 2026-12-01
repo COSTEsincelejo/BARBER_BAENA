@@ -21,6 +21,9 @@ function mensajeConfirmacionTurno(turno, servicioNombre) {
       ? `Teléfono: ${turno.cliente_telefono}\n`
       : "") +
     `Servicio: ${servicioNombre || "-"}\n` +
+    (turno.barbero_nombre || turno.barbero
+      ? `Barbero: ${turno.barbero_nombre || turno.barbero}\n`
+      : "") +
     `Fecha: ${fecha}\n` +
     `Hora: ${hora}`
   );

@@ -4,6 +4,7 @@ import {
   getServicios,
   crearTurno,
   getDisponibilidad,
+  getBarberos,
   getBloqueosPublico,
 } from "../api.js";
 import Calendario from "../components/Calendario.jsx";
@@ -13,6 +14,7 @@ import { formatHoraAmPm, formatFechaLarga } from "../utils/horarios.js";
 
 const emptyForm = {
   cliente_nombre: "",
+  barbero_id: "", // "" = cualquiera
   servicio_id: "",
   fecha: "",
   hora: "",
@@ -31,6 +33,7 @@ function mensajeCitaAdmin(turno, servicioNombre, precio) {
     `✂️ *Nueva cita — Baena Barber*\n\n` +
     `👤 Cliente: ${turno.cliente_nombre}\n` +
     `💇 Servicio: ${servicioNombre}\n` +
+    (turno.barbero_nombre ? `💈 Barbero: ${turno.barbero_nombre}\n` : "") +
     (precio != null
       ? `💰 Precio: $${Number(precio).toLocaleString("es-CO")}\n`
       : "") +
@@ -54,6 +57,7 @@ export default function Cliente() {
   const [slots, setSlots] = useState([]);
   const [bloqueos, setBloqueos] = useState({ fechas: [], dias_semana: [] });
   const [infoDia, setInfoDia] = useState(null);
+  const [barberos, setBarberos] = useState([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [msg, setMsg] = useState("");
   const [pagoInfo, setPagoInfo] = useState(null);
@@ -64,6 +68,10 @@ export default function Cliente() {
   const adminNumero = contacto?.numero_whatsapp || ADMIN_WA;
   const nequiNumero = contacto?.nequi_numero || adminNumero;
   const linkDudas = waLink(adminNumero, MENSAJE_DUDAS);
+  // El paso de barbero solo aparece si hay más de un barbero activo
+  const hayVariosBarberos = barberos.length > 1;
+  const pasos = [...(hayVariosBarberos ? ["barbero"] : []), "dia", "hora", "servicio"];
+  const paso = (id) => pasos.indexOf(id) + 1;
 
   useEffect(() => {
     const t = requestAnimationFrame(() => setReady(true));
@@ -75,7 +83,9 @@ export default function Cliente() {
       getContacto().catch(() => null),
       getServicios().catch(() => []),
       getBloqueosPublico().catch(() => ({ fechas: [], dias_semana: [] })),
-    ]).then(([c, s, b]) => {
+      getBarberos().catch(() => []),
+    ]).then(([c, s, b, br]) => {
+      setBarberos(Array.isArray(br) ? br : []);
       if (c) setContacto(c);
       else {
         const phone = import.meta.env.VITE_PHONE || "+573114001414";
@@ -124,7 +134,7 @@ export default function Cliente() {
     setLoadingSlots(true);
 
     let cancelled = false;
-    getDisponibilidad(form.fecha)
+    getDisponibilidad(form.fecha, form.barbero_id)
       .then((data) => {
         if (cancelled) return;
         setSlots(Array.isArray(data.slots) ? data.slots : []);
@@ -140,7 +150,14 @@ export default function Cliente() {
     return () => {
       cancelled = true;
     };
-  }, [form.fecha]);
+  }, [form.fecha, form.barbero_id]);
+
+  function pickBarbero(id) {
+    // Al cambiar de barbero se vuelve a elegir la hora (su agenda es distinta)
+    setForm((f) => ({ ...f, barbero_id: id, hora: "" }));
+    setError("");
+    setMsg("");
+  }
 
   function pickFecha(iso) {
     setForm((f) => ({ ...f, fecha: iso, hora: "" }));
@@ -200,6 +217,7 @@ export default function Cliente() {
         servicio_id: servicioIdNum,
         fecha: form.fecha,
         hora: form.hora,
+        barbero_id: form.barbero_id ? Number(form.barbero_id) : null,
         pago_metodo: "nequi",
       });
       turnoGuardado = res?.turno || payload;
@@ -216,6 +234,7 @@ export default function Cliente() {
     // 2) El mensaje usa la fecha y hora tal como quedaron guardadas
     const citaParaMensaje = {
       ...payload,
+      barbero_nombre: turnoGuardado.barbero_nombre || null,
       fecha: String(turnoGuardado.fecha || form.fecha).slice(0, 10),
       hora: turnoGuardado.hora || form.hora,
     };
@@ -244,7 +263,9 @@ export default function Cliente() {
     setPagoInfo(pago);
     setMsg(
       `Cita agendada para el ${formatFechaLarga(citaParaMensaje.fecha)} a las ` +
-        `${formatHoraAmPm(citaParaMensaje.hora)}. Envía el WhatsApp para avisar al barbero.`
+        `${formatHoraAmPm(citaParaMensaje.hora)}` +
+        (citaParaMensaje.barbero_nombre ? ` con ${citaParaMensaje.barbero_nombre}` : "") +
+        `. Envía el WhatsApp para avisar al barbero.`
     );
     setForm(emptyForm);
     setSlots([]);
@@ -358,13 +379,40 @@ export default function Cliente() {
       <section className="client-section" id="agendar">
         <header className="client-section-head">
           <h2>Agendar cita</h2>
-          <p>1) Día → 2) Hora → 3) Servicio → Confirmar (WhatsApp al admin)</p>
+          <p>
+            {hayVariosBarberos ? "Barbero → " : ""}Día → Hora → Servicio → Confirmar
+            (WhatsApp al admin)
+          </p>
         </header>
 
         <form className="client-form client-form-wide" onSubmit={confirmar}>
+          {hayVariosBarberos && (
+            <div className="booking-step" style={{ marginBottom: 16 }}>
+              <h3>{paso("barbero")}. ¿Con quién quieres tu cita?</h3>
+              <div className="service-mini-picks">
+                <button
+                  type="button"
+                  className={form.barbero_id === "" ? "chip active" : "chip"}
+                  onClick={() => pickBarbero("")}
+                >
+                  Cualquiera disponible
+                </button>
+                {barberos.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className={String(form.barbero_id) === String(b.id) ? "chip active" : "chip"}
+                    onClick={() => pickBarbero(String(b.id))}
+                  >
+                    {b.nombre}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="booking-steps">
             <div className="booking-step">
-              <h3>1. Calendario</h3>
+              <h3>{paso("dia")}. Calendario</h3>
               <Calendario
                 value={form.fecha}
                 onChange={pickFecha}
@@ -380,7 +428,7 @@ export default function Cliente() {
             </div>
 
             <div className="booking-step">
-              <h3>2. Elige la hora</h3>
+              <h3>{paso("hora")}. Elige la hora</h3>
               {!form.fecha && (
                 <p className="muted">
                   Selecciona un día para ver el reloj de horarios.
@@ -409,7 +457,7 @@ export default function Cliente() {
           </div>
 
           <div className="booking-step">
-            <h3>3. Tipo de servicio</h3>
+            <h3>{paso("servicio")}. Tipo de servicio</h3>
             <div className="service-mini-picks">
               {servicios.map((s) => (
                 <button

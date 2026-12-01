@@ -8,6 +8,7 @@ import PanelClientes from "../panels/Clientes.jsx";
 import PanelReportes from "../panels/Reportes.jsx";
 import PanelServicios from "../panels/Servicios.jsx";
 import PanelHorario from "../panels/Horario.jsx";
+import PanelBarberos from "../panels/Barberos.jsx";
 import {
   clearSession,
   getStoredAdmin,
@@ -21,6 +22,7 @@ const TABS = [
   { id: "citas", label: "Citas", hint: "Agenda" },
   { id: "clientes", label: "Clientes", hint: "Historial" },
   { id: "reportes", label: "Reportes", hint: "Ingresos / no-shows" },
+  { id: "barberos", label: "Barberos", hint: "Quién atiende" },
   { id: "horario", label: "Horario", hint: "Horas de atención" },
   { id: "bloqueos", label: "Bloqueos", hint: "Días sin servicio" },
   { id: "servicios", label: "Servicios", hint: "Precios" },
@@ -204,6 +206,7 @@ export default function Admin() {
           {tab === "citas" && <PanelCitas />}
           {tab === "clientes" && <PanelClientes />}
           {tab === "reportes" && <PanelReportes />}
+          {tab === "barberos" && <PanelBarberos />}
           {tab === "horario" && <PanelHorario />}
           {tab === "bloqueos" && <PanelBloqueos />}
           {tab === "servicios" && <PanelServicios />}

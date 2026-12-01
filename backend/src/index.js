@@ -69,6 +69,7 @@ app.use("/api/auth", authRouter);
 app.use("/api/turnos", turnosRouter);
 app.use("/api/servicios", serviciosRouter); // GET list público
 app.use("/api/bloqueos", bloqueosRouter);
+app.use("/api/barberos", require("./routes/barberos"));
 
 // Admin protegido
 app.use("/api/admin", adminRouter);

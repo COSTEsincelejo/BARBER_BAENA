@@ -4,6 +4,7 @@ const { requireAdmin } = require("../middleware/auth");
 const turnos = require("../controllers/turnosController");
 const bloqueos = require("../controllers/bloqueosController");
 const horario = require("../controllers/horarioController");
+const barberos = require("../controllers/barberosController");
 const finanzas = require("../controllers/finanzasController");
 const cotizaciones = require("../controllers/cotizacionesController");
 const servicios = require("../controllers/serviciosController");
@@ -32,6 +33,11 @@ router.post("/bloqueos", bloqueos.crear);
 router.delete("/bloqueos/:id", bloqueos.eliminar);
 
 // Horario de atención y bloqueos por horas
+// Barberos
+router.get("/barberos", barberos.listarAdmin);
+router.post("/barberos", barberos.crear);
+router.patch("/barberos/:id", barberos.actualizar);
+
 router.get("/horario", horario.obtener);
 router.put("/horario", horario.guardar);
 router.get("/bloqueos-horas", horario.listarBloqueosHoras);

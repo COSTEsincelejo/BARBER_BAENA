@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   getTurnos,
+  getBarberosAdmin,
   actualizarEstadoTurno,
   eliminarTurno,
   marcarPagoTurno,
@@ -21,6 +22,8 @@ export default function PanelCitas() {
   const [hasta, setHasta] = useState("");
   const [fecha, setFecha] = useState("");
   const [estado, setEstado] = useState("");
+  const [barberoId, setBarberoId] = useState("");
+  const [barberos, setBarberos] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -33,6 +36,7 @@ export default function PanelCitas() {
       if (params.desde ?? desde) filters.desde = params.desde ?? desde;
       if (params.hasta ?? hasta) filters.hasta = params.hasta ?? hasta;
       if (params.estado ?? estado) filters.estado = params.estado ?? estado;
+      if (params.barbero_id ?? barberoId) filters.barbero_id = params.barbero_id ?? barberoId;
       if (filters.fecha) {
         delete filters.desde;
         delete filters.hasta;
@@ -46,6 +50,7 @@ export default function PanelCitas() {
   }
 
   useEffect(() => {
+    getBarberosAdmin().then(setBarberos).catch(() => {});
     cargar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -60,7 +65,8 @@ export default function PanelCitas() {
     setDesde("");
     setHasta("");
     setEstado("");
-    cargar({ fecha: "", desde: "", hasta: "", estado: "" });
+    setBarberoId("");
+    cargar({ fecha: "", desde: "", hasta: "", estado: "", barbero_id: "" });
   }
 
   async function cambiarEstado(id, nuevo) {
@@ -121,6 +127,24 @@ export default function PanelCitas() {
               ))}
             </select>
           </div>
+          {barberos.length > 1 && (
+            <div>
+              <label htmlFor="f_barbero">Barbero</label>
+              <select
+                id="f_barbero"
+                value={barberoId}
+                onChange={(e) => setBarberoId(e.target.value)}
+              >
+                <option value="">Todos</option>
+                {barberos.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.nombre}
+                    {b.activo ? "" : " (inactivo)"}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
         <div className="grid-2">
           <div>
@@ -172,6 +196,7 @@ export default function PanelCitas() {
                   <th>Fecha</th>
                   <th>Hora</th>
                   <th>Cliente</th>
+                  <th>Barbero</th>
                   <th>Servicio</th>
                   <th>Pago</th>
                   <th>Estado</th>
@@ -192,6 +217,7 @@ export default function PanelCitas() {
                         </>
                       )}
                     </td>
+                    <td>{c.barbero_nombre || "—"}</td>
                     <td>
                       {c.servicio_nombre || "—"}
                       {c.monto != null && (

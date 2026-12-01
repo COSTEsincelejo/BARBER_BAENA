@@ -12,6 +12,7 @@ const ARCHIVOS = [
   "migrate_clientes_reportes_nequi.sql",
   "migrate_horarios.sql",
   "seed_corte_barba.sql",
+  "migrate_barberos.sql",
 ];
 
 async function migrar() {

@@ -5,7 +5,7 @@ const {
   mensajeConfirmacionTurno,
 } = require("../utils/contacto");
 const { normalizarHora, esFechaPasada, esHoraPasada } = require("../utils/horarios");
-const { agendaDelDia } = require("../utils/agenda");
+const { agendaDelDia, elegirBarberoLibre } = require("../utils/agenda");
 const { upsertCliente, normalizarTelefono } = require("./clientesController");
 
 const BARBERSHOP_WHATSAPP = process.env.BARBERSHOP_WHATSAPP || "573114001414";
@@ -27,12 +27,18 @@ async function listar(req, res) {
   const { fecha, estado, desde, hasta } = req.query;
   try {
     let query = `
-      SELECT t.*, s.nombre AS servicio_nombre, s.precio AS servicio_precio
+      SELECT t.*, s.nombre AS servicio_nombre, s.precio AS servicio_precio,
+             COALESCE(b.nombre, t.barbero) AS barbero_nombre
       FROM turnos t
       LEFT JOIN servicios s ON s.id = t.servicio_id
+      LEFT JOIN barberos b ON b.id = t.barbero_id
       WHERE 1=1
     `;
     const params = [];
+    if (req.query.barbero_id) {
+      params.push(Number(req.query.barbero_id));
+      query += ` AND t.barbero_id = $${params.length}`;
+    }
     if (fecha) {
       params.push(fecha);
       query += ` AND t.fecha = $${params.length}`;
@@ -73,8 +79,12 @@ async function disponibilidad(req, res) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
     return res.status(400).json({ error: "fecha (YYYY-MM-DD) es requerida" });
   }
+  const barberoId = req.query.barbero_id ? Number(req.query.barbero_id) : null;
+  if (barberoId != null && (!Number.isInteger(barberoId) || barberoId <= 0)) {
+    return res.status(400).json({ error: "barbero_id inválido" });
+  }
   try {
-    const agenda = await agendaDelDia(fecha);
+    const agenda = await agendaDelDia(fecha, { barberoId });
     res.json({
       ...agenda,
       // nombres que ya usaba el frontend
@@ -94,7 +104,7 @@ async function crear(req, res) {
     cliente_nombre,
     cliente_telefono,
     servicio_id,
-    barbero,
+    barbero_id,
     fecha,
     hora,
     notas,
@@ -119,7 +129,13 @@ async function crear(req, res) {
     return res.status(400).json({ error: "Hora inválida" });
   }
 
-  const agenda = await agendaDelDia(fechaNorm);
+  const barberoPedido =
+    barbero_id === undefined || barbero_id === null || barbero_id === "" ? null : Number(barbero_id);
+  if (barberoPedido != null && (!Number.isInteger(barberoPedido) || barberoPedido <= 0)) {
+    return res.status(400).json({ error: "Barbero inválido" });
+  }
+
+  const agenda = await agendaDelDia(fechaNorm, { barberoId: barberoPedido });
   if (agenda.cerrado) {
     return res.status(400).json({ error: "Ese día no hay servicio. Elige otro día." });
   }
@@ -142,17 +158,36 @@ async function crear(req, res) {
       return res.status(400).json({ error: "Debes seleccionar un servicio válido" });
     }
 
-    const conflicto = await pool.query(
-      `SELECT id FROM turnos
-       WHERE fecha = $1 AND to_char(hora, 'HH24:MI') = $2
-         AND estado NOT IN ('cancelado', 'no_asistio')
-       LIMIT 1`,
-      [fechaNorm, horaNorm]
-    );
-    if (conflicto.rows.length > 0) {
-      return res.status(409).json({
-        error: "Ese horario ya está ocupado. Elige otra hora.",
-      });
+    // Barbero: el que eligió el cliente, o uno libre a esa hora si eligió "cualquiera"
+    let barbero;
+    if (barberoPedido != null) {
+      const b = await pool.query(
+        "SELECT id, nombre FROM barberos WHERE id = $1 AND activo = TRUE",
+        [barberoPedido]
+      );
+      if (b.rows.length === 0) {
+        return res.status(400).json({ error: "Ese barbero no está disponible. Elige otro." });
+      }
+      const conflicto = await pool.query(
+        `SELECT id FROM turnos
+         WHERE barbero_id = $1 AND fecha = $2 AND to_char(hora, 'HH24:MI') = $3
+           AND estado NOT IN ('cancelado', 'no_asistio')
+         LIMIT 1`,
+        [barberoPedido, fechaNorm, horaNorm]
+      );
+      if (conflicto.rows.length > 0) {
+        return res.status(409).json({
+          error: `${b.rows[0].nombre} ya tiene una cita a esa hora. Elige otra hora u otro barbero.`,
+        });
+      }
+      barbero = { id: Number(b.rows[0].id), nombre: b.rows[0].nombre };
+    } else {
+      barbero = await elegirBarberoLibre(fechaNorm, horaNorm);
+      if (!barbero) {
+        return res.status(409).json({
+          error: "Ese horario ya está ocupado. Elige otra hora.",
+        });
+      }
     }
 
     const cliente = await upsertCliente({
@@ -164,19 +199,20 @@ async function crear(req, res) {
 
     const { rows } = await pool.query(
       `INSERT INTO turnos
-         (cliente_nombre, cliente_telefono, cliente_id, servicio_id, barbero, fecha, hora, notas, estado, monto, pago_metodo, pago_estado)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pendiente',$9,$10,'pendiente') RETURNING *`,
+         (cliente_nombre, cliente_telefono, cliente_id, servicio_id, barbero, barbero_id, fecha, hora, notas, estado, monto, pago_metodo, pago_estado)
+       VALUES ($1,$2,$3,$4,$5,$11,$6,$7,$8,'pendiente',$9,$10,'pendiente') RETURNING *`,
       [
         cliente_nombre,
         telNorm || "",
         cliente?.id || null,
         servicio_id,
-        barbero || null,
+        barbero.nombre,
         fechaNorm,
         horaNorm,
         notas || null,
         servicio.rows[0].precio,
         metodo,
+        barbero.id,
       ]
     );
     const turno = rows[0];
@@ -193,6 +229,7 @@ async function crear(req, res) {
     res.status(201).json({
       turno: {
         ...turno,
+        barbero_nombre: barbero.nombre,
         servicio_nombre: servicio.rows[0].nombre,
         servicio_precio: servicio.rows[0].precio,
       },
@@ -235,21 +272,23 @@ async function actualizarEstado(req, res) {
 
   try {
     if (!["cancelado", "no_asistio"].includes(estado)) {
-      const actual = await pool.query("SELECT fecha, hora FROM turnos WHERE id = $1", [
-        id,
-      ]);
+      const actual = await pool.query(
+        "SELECT fecha, hora, barbero_id FROM turnos WHERE id = $1",
+        [id]
+      );
       if (actual.rows[0]) {
         const conf = await pool.query(
           `SELECT id FROM turnos
            WHERE fecha = $1 AND hora = $2
+             AND barbero_id IS NOT DISTINCT FROM $4
              AND estado NOT IN ('cancelado', 'no_asistio')
              AND id <> $3
            LIMIT 1`,
-          [actual.rows[0].fecha, actual.rows[0].hora, id]
+          [actual.rows[0].fecha, actual.rows[0].hora, id, actual.rows[0].barbero_id]
         );
         if (conf.rows.length > 0) {
           return res.status(409).json({
-            error: "Ya existe otra cita activa en ese horario",
+            error: "Ese barbero ya tiene otra cita activa en ese horario",
           });
         }
       }
@@ -303,7 +342,7 @@ async function actualizarEstado(req, res) {
     console.error(err);
     if (err.code === "23505") {
       return res.status(409).json({
-        error: "Ya existe otra cita activa en ese horario",
+        error: "Ese barbero ya tiene otra cita activa en ese horario",
       });
     }
     res.status(500).json({ error: "Error al actualizar el turno" });

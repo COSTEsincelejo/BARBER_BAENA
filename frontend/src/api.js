@@ -30,8 +30,12 @@ export const getContacto = () => request("/contacto");
 export const getServicios = () => request("/servicios");
 export const getBloqueosPublico = () => request("/bloqueos/publico");
 
-export const getDisponibilidad = (fecha) =>
-  request(`/turnos/disponibilidad?fecha=${encodeURIComponent(fecha)}`);
+export const getBarberos = () => request("/barberos");
+export const getDisponibilidad = (fecha, barberoId) =>
+  request(
+    `/turnos/disponibilidad?fecha=${encodeURIComponent(fecha)}` +
+      (barberoId ? `&barbero_id=${encodeURIComponent(barberoId)}` : "")
+  );
 export const crearTurno = (data) =>
   request("/turnos", { method: "POST", body: JSON.stringify(data) });
 
@@ -80,6 +84,13 @@ export const getReportes = (params = {}) => {
   const qs = new URLSearchParams(params).toString();
   return request(`/admin/reportes${qs ? `?${qs}` : ""}`, {}, { auth: true });
 };
+
+// Admin — barberos
+export const getBarberosAdmin = () => request("/admin/barberos", {}, { auth: true });
+export const crearBarbero = (data) =>
+  request("/admin/barberos", { method: "POST", body: JSON.stringify(data) }, { auth: true });
+export const actualizarBarbero = (id, data) =>
+  request(`/admin/barberos/${id}`, { method: "PATCH", body: JSON.stringify(data) }, { auth: true });
 
 // Admin — horario de atención y bloqueos por horas
 export const getHorario = () => request("/admin/horario", {}, { auth: true });
