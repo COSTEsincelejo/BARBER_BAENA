@@ -70,8 +70,34 @@ export default function Cliente() {
   const linkDudas = waLink(adminNumero, MENSAJE_DUDAS);
   // El paso de barbero solo aparece si hay más de un barbero activo
   const hayVariosBarberos = barberos.length > 1;
-  const pasos = [...(hayVariosBarberos ? ["barbero"] : []), "dia", "hora", "servicio"];
-  const paso = (id) => pasos.indexOf(id) + 1;
+  const servicioElegido = servicios.find(
+    (s) => String(s.id) === String(form.servicio_id)
+  );
+  const barberoElegido = barberos.find(
+    (b) => String(b.id) === String(form.barbero_id)
+  );
+  // Pasos en el orden en que el cliente los llena
+  const pasos = [
+    { id: "servicio", titulo: "Servicio", listo: !!form.servicio_id, falta: "el servicio" },
+    ...(hayVariosBarberos
+      ? [{ id: "barbero", titulo: "Barbero", listo: !!form.servicio_id, falta: null }]
+      : []),
+    { id: "dia", titulo: "Día", listo: !!form.fecha, falta: "el día" },
+    { id: "hora", titulo: "Hora", listo: !!form.hora, falta: "la hora" },
+    { id: "datos", titulo: "Tu nombre", listo: !!form.cliente_nombre.trim(), falta: "tu nombre" },
+  ];
+  const paso = (id) => pasos.findIndex((p) => p.id === id) + 1;
+  const pasoActual = pasos.find((p) => p.falta && !p.listo)?.id;
+  const faltantes = pasos.filter((p) => p.falta && !p.listo).map((p) => p.falta);
+
+  // Desplazamiento suave a una sección (botón "Agendar cita", tarjetas, etc.)
+  const irA = (id) => (e) => {
+    e?.preventDefault?.();
+    requestAnimationFrame(() =>
+      document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })
+    );
+  };
+  const esCelular = () => window.matchMedia?.("(max-width: 900px)").matches;
 
   useEffect(() => {
     const t = requestAnimationFrame(() => setReady(true));
@@ -159,10 +185,25 @@ export default function Cliente() {
     setMsg("");
   }
 
+  function pickServicio(id) {
+    setForm((f) => ({ ...f, servicio_id: id }));
+    setError("");
+    setMsg("");
+    setPagoInfo(null);
+  }
+
   function pickFecha(iso) {
     setForm((f) => ({ ...f, fecha: iso, hora: "" }));
     setError("");
     setMsg("");
+    // En el celular las horas quedan debajo del calendario: se lleva al cliente allá
+    if (esCelular()) irA("paso-hora")();
+  }
+
+  function pickHora(hora) {
+    setForm((f) => ({ ...f, hora }));
+    setError("");
+    if (esCelular()) irA("paso-datos")();
   }
 
   async function confirmar(e) {
@@ -262,14 +303,15 @@ export default function Cliente() {
     window.open(waAdmin, "_blank", "noopener,noreferrer");
     setPagoInfo(pago);
     setMsg(
-      `Cita agendada para el ${formatFechaLarga(citaParaMensaje.fecha)} a las ` +
+      `${servicioNombre} el ${formatFechaLarga(citaParaMensaje.fecha)} a las ` +
         `${formatHoraAmPm(citaParaMensaje.hora)}` +
         (citaParaMensaje.barbero_nombre ? ` con ${citaParaMensaje.barbero_nombre}` : "") +
-        `. Envía el WhatsApp para avisar al barbero.`
+        `. Se abrió WhatsApp con el mensaje: solo dale enviar para avisarnos.`
     );
     setForm(emptyForm);
     setSlots([]);
     setSaving(false);
+    irA("agendar")();
   }
 
   return (
@@ -296,6 +338,9 @@ export default function Cliente() {
           </div>
         </div>
         <div className="client-nav-actions">
+          <a className="btn btn-primary btn-nav-cta" href="#agendar" onClick={irA("agendar")}>
+            <span aria-hidden="true">📅</span> Agendar cita
+          </a>
           <a className="btn btn-wa" href={linkDudas} target="_blank" rel="noreferrer">
             WhatsApp
           </a>
@@ -316,86 +361,164 @@ export default function Cliente() {
           />
           <BrandMark variant="hero" />
           <p className="client-lead">
-            Elige el día, el horario y el servicio. Al confirmar se avisa al
-            administrador por WhatsApp.
+            Reserva tu cita en menos de un minuto. <strong>No necesitas registrarte.</strong>
           </p>
-          {msg && <p className="client-success">{msg}</p>}
-          {pagoInfo && (
-            <div className="nequi-card flash">
-              <h3>Pagar con Nequi</h3>
-              <p>
-                Número: <strong>{pagoInfo.nequi_numero}</strong>
-              </p>
-              <p className="total">
-                ${Number(pagoInfo.monto).toLocaleString("es-CO")}
-              </p>
-              <p className="muted">{pagoInfo.instrucciones}</p>
-              <div className="row-actions">
-                <a
-                  className="btn btn-wa"
-                  href={pagoInfo.whatsapp_pago}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Avisar pago por WhatsApp
-                </a>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() =>
-                    navigator.clipboard?.writeText(String(pagoInfo.nequi_numero))
-                  }
-                >
-                  Copiar número
-                </button>
-              </div>
-            </div>
-          )}
+          <a className="btn btn-primary btn-hero-cta" href="#agendar" onClick={irA("agendar")}>
+            Agendar mi cita
+          </a>
+          <ol className="how-steps" aria-label="Cómo agendar">
+            <li>
+              <span className="how-num">1</span>
+              <span>Elige el servicio{hayVariosBarberos ? " y el barbero" : ""}</span>
+            </li>
+            <li>
+              <span className="how-num">2</span>
+              <span>Escoge el día y la hora</span>
+            </li>
+            <li>
+              <span className="how-num">3</span>
+              <span>Confirma y nos llega tu cita por WhatsApp</span>
+            </li>
+          </ol>
         </div>
       </section>
 
       <section className="client-section" id="servicios">
         <header className="client-section-head">
           <h2>Servicios y precios</h2>
-          <p>Elige el servicio que necesitas.</p>
+          <p>Toca un servicio para empezar a agendar.</p>
         </header>
         <div className="service-rail">
-          {servicios.map((s, i) => (
-            <article
-              className="service-item"
-              key={s.id}
-              style={{ animationDelay: `${i * 0.05}s` }}
-            >
-              <h3>{s.nombre}</h3>
-              <p className="service-meta">{s.duracion_min} min</p>
-              <p className="service-price">
-                ${Number(s.precio).toLocaleString("es-CO")}
-              </p>
-            </article>
-          ))}
+          {servicios.map((s, i) => {
+            const activo = String(form.servicio_id) === String(s.id);
+            return (
+              <button
+                type="button"
+                className={`service-item service-pick ${activo ? "active" : ""}`}
+                key={s.id}
+                style={{ animationDelay: `${i * 0.05}s` }}
+                onClick={() => {
+                  pickServicio(String(s.id));
+                  irA("agendar")();
+                }}
+              >
+                <h3>{s.nombre}</h3>
+                <p className="service-meta">{s.duracion_min} min</p>
+                <p className="service-price">
+                  ${Number(s.precio).toLocaleString("es-CO")}
+                </p>
+                <span className="service-cta">{activo ? "✓ Elegido" : "Agendar →"}</span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
       <section className="client-section" id="agendar">
         <header className="client-section-head">
           <h2>Agendar cita</h2>
-          <p>
-            {hayVariosBarberos ? "Barbero → " : ""}Día → Hora → Servicio → Confirmar
-            (WhatsApp al admin)
-          </p>
+          <p>Sigue los pasos en orden. Toma menos de un minuto.</p>
         </header>
 
+        {msg && (
+          <div className="booking-done" id="cita-lista">
+            <div className="booking-done-icon" aria-hidden="true">✓</div>
+            <div>
+              <h3>¡Listo! Tu cita quedó agendada</h3>
+              <p>{msg}</p>
+            </div>
+            {pagoInfo && (
+              <div className="nequi-card flash">
+                <h3>Pagar con Nequi (opcional)</h3>
+                <p>
+                  Número: <strong>{pagoInfo.nequi_numero}</strong>
+                </p>
+                <p className="total">
+                  ${Number(pagoInfo.monto).toLocaleString("es-CO")}
+                </p>
+                <p className="muted">{pagoInfo.instrucciones}</p>
+                <div className="row-actions">
+                  <a
+                    className="btn btn-wa"
+                    href={pagoInfo.whatsapp_pago}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Avisar pago por WhatsApp
+                  </a>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() =>
+                      navigator.clipboard?.writeText(String(pagoInfo.nequi_numero))
+                    }
+                  >
+                    Copiar número
+                  </button>
+                </div>
+              </div>
+            )}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                setMsg("");
+                setPagoInfo(null);
+              }}
+            >
+              Agendar otra cita
+            </button>
+          </div>
+        )}
+
+        {!msg && (
         <form className="client-form client-form-wide" onSubmit={confirmar}>
+          <ol className="stepper" aria-label="Progreso">
+            {pasos.map((p) => (
+              <li
+                key={p.id}
+                className={`stepper-item ${p.listo ? "done" : ""} ${p.id === pasoActual ? "current" : ""}`}
+              >
+                <span className="stepper-dot">{p.listo ? "✓" : paso(p.id)}</span>
+                <span className="stepper-label">{p.titulo}</span>
+              </li>
+            ))}
+          </ol>
+
+          <div className={`booking-step step-card ${form.servicio_id ? "is-done" : ""}`}>
+            <h3>
+              <span className="step-num">{paso("servicio")}</span> ¿Qué te vas a hacer?
+            </h3>
+            <div className="service-mini-picks">
+              {servicios.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={
+                    String(form.servicio_id) === String(s.id)
+                      ? "chip active"
+                      : "chip"
+                  }
+                  onClick={() => pickServicio(String(s.id))}
+                >
+                  {s.nombre} · ${Number(s.precio).toLocaleString("es-CO")}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {hayVariosBarberos && (
-            <div className="booking-step" style={{ marginBottom: 16 }}>
-              <h3>{paso("barbero")}. ¿Con quién quieres tu cita?</h3>
+            <div className="booking-step step-card is-done">
+              <h3>
+                <span className="step-num">{paso("barbero")}</span> ¿Con quién quieres tu cita?
+              </h3>
               <div className="service-mini-picks">
                 <button
                   type="button"
                   className={form.barbero_id === "" ? "chip active" : "chip"}
                   onClick={() => pickBarbero("")}
                 >
-                  Cualquiera disponible
+                  El primero disponible
                 </button>
                 {barberos.map((b) => (
                   <button
@@ -408,11 +531,17 @@ export default function Cliente() {
                   </button>
                 ))}
               </div>
+              <p className="muted step-help">
+                Si te da igual, deja “El primero disponible” y verás más horarios libres.
+              </p>
             </div>
           )}
+
           <div className="booking-steps">
-            <div className="booking-step">
-              <h3>{paso("dia")}. Calendario</h3>
+            <div className={`booking-step step-card ${form.fecha ? "is-done" : ""}`}>
+              <h3>
+                <span className="step-num">{paso("dia")}</span> Elige el día
+              </h3>
               <Calendario
                 value={form.fecha}
                 onChange={pickFecha}
@@ -420,18 +549,27 @@ export default function Cliente() {
                 onMonthChange={setMonth}
                 bloqueos={bloqueos}
               />
-              {form.fecha && (
-                <p className="muted" style={{ marginTop: 10 }}>
-                  Día seleccionado: <strong>{form.fecha}</strong>
-                </p>
-              )}
+              <p className="muted step-help">
+                {form.fecha ? (
+                  <>
+                    Elegiste: <strong className="cap">{formatFechaLarga(form.fecha)}</strong>
+                  </>
+                ) : (
+                  "Los días tachados no tienen atención."
+                )}
+              </p>
             </div>
 
-            <div className="booking-step">
-              <h3>{paso("hora")}. Elige la hora</h3>
+            <div
+              className={`booking-step step-card ${form.hora ? "is-done" : ""}`}
+              id="paso-hora"
+            >
+              <h3>
+                <span className="step-num">{paso("hora")}</span> Elige la hora
+              </h3>
               {!form.fecha && (
-                <p className="muted">
-                  Selecciona un día para ver el reloj de horarios.
+                <p className="step-empty">
+                  Primero elige un día en el calendario y aquí verás las horas libres.
                 </p>
               )}
               {form.fecha && (
@@ -439,7 +577,7 @@ export default function Cliente() {
                   slots={slots}
                   value={form.hora}
                   loading={loadingSlots}
-                  onChange={(hora) => setForm((f) => ({ ...f, hora }))}
+                  onChange={pickHora}
                 />
               )}
               {form.fecha && infoDia && !loadingSlots && (
@@ -450,51 +588,82 @@ export default function Cliente() {
                       ? "Ese día no hay servicio. Elige otro día."
                       : slots.length === 0
                         ? "No quedan horarios disponibles ese día."
-                        : `Atención ${formatHoraAmPm(infoDia.primer_turno)} – ${formatHoraAmPm(infoDia.ultimo_turno)} · cada 30 min · tachado = ocupado / pasado`}
+                        : `Atención ${formatHoraAmPm(infoDia.primer_turno)} – ${formatHoraAmPm(infoDia.ultimo_turno)} · las horas tachadas ya están ocupadas`}
                 </p>
               )}
             </div>
           </div>
 
-          <div className="booking-step">
-            <h3>{paso("servicio")}. Tipo de servicio</h3>
-            <div className="service-mini-picks">
-              {servicios.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className={
-                    String(form.servicio_id) === String(s.id)
-                      ? "chip active"
-                      : "chip"
-                  }
-                  onClick={() =>
-                    setForm((f) => ({ ...f, servicio_id: String(s.id) }))
-                  }
-                >
-                  {s.nombre} · ${Number(s.precio).toLocaleString("es-CO")}
-                </button>
-              ))}
-            </div>
+          <div
+            className={`booking-step step-card ${form.cliente_nombre.trim() ? "is-done" : ""}`}
+            id="paso-datos"
+          >
+            <h3>
+              <label htmlFor="cliente_nombre" style={{ margin: 0 }}>
+                <span className="step-num">{paso("datos")}</span> ¿Cómo te llamas?
+              </label>
+            </h3>
+            <input
+              id="cliente_nombre"
+              name="cliente_nombre"
+              value={form.cliente_nombre}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, cliente_nombre: e.target.value }))
+              }
+              placeholder="Tu nombre"
+              autoComplete="name"
+              required
+            />
           </div>
 
-          <label htmlFor="cliente_nombre">Tu nombre</label>
-          <input
-            id="cliente_nombre"
-            name="cliente_nombre"
-            value={form.cliente_nombre}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, cliente_nombre: e.target.value }))
-            }
-            placeholder="Cómo te llamas"
-            required
-          />
+          <div className="booking-summary" aria-live="polite">
+            <h3>Resumen de tu cita</h3>
+            <dl>
+              <div>
+                <dt>Servicio</dt>
+                <dd>{servicioElegido?.nombre || "—"}</dd>
+              </div>
+              {hayVariosBarberos && (
+                <div>
+                  <dt>Barbero</dt>
+                  <dd>{barberoElegido?.nombre || "El primero disponible"}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Día</dt>
+                <dd className="cap">{form.fecha ? formatFechaLarga(form.fecha) : "—"}</dd>
+              </div>
+              <div>
+                <dt>Hora</dt>
+                <dd>{form.hora ? formatHoraAmPm(form.hora) : "—"}</dd>
+              </div>
+              <div className="summary-total">
+                <dt>Total</dt>
+                <dd>
+                  {servicioElegido
+                    ? `$${Number(servicioElegido.precio).toLocaleString("es-CO")}`
+                    : "—"}
+                </dd>
+              </div>
+            </dl>
+          </div>
 
-          <button type="submit" className="btn btn-wa btn-block" disabled={saving}>
-            {saving ? "Abriendo WhatsApp…" : "Confirmar cita por WhatsApp"}
+          {faltantes.length > 0 && (
+            <p className="booking-missing">Te falta: {faltantes.join(", ")}.</p>
+          )}
+          <button
+            type="submit"
+            className="btn btn-wa btn-block btn-confirm"
+            disabled={saving || faltantes.length > 0}
+          >
+            {saving ? "Agendando…" : "Confirmar cita"}
           </button>
+          <p className="muted step-help center">
+            Al confirmar se abre WhatsApp con los datos de tu cita para avisarnos.
+          </p>
           {error && <p className="error">{error}</p>}
         </form>
+        )}
       </section>
 
       <footer className="client-footer">
