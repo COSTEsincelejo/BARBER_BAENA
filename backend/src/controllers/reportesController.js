@@ -58,14 +58,14 @@ async function resumen(req, res) {
     );
 
     const porServicio = await pool.query(
-      `SELECT s.nombre,
+      `SELECT COALESCE(t.servicio_detalle, s.nombre) AS nombre,
               COUNT(*)::int AS cantidad,
               COALESCE(SUM(COALESCE(t.monto, s.precio, 0)), 0) AS ingresos
        FROM turnos t
        JOIN servicios s ON s.id = t.servicio_id
        WHERE t.estado = 'completado'
          AND t.fecha BETWEEN $1 AND $2
-       GROUP BY s.id, s.nombre
+       GROUP BY COALESCE(t.servicio_detalle, s.nombre)
        ORDER BY cantidad DESC, ingresos DESC`,
       [desde, hasta]
     );

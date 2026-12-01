@@ -15,7 +15,7 @@ import { formatHoraAmPm, formatFechaLarga } from "../utils/horarios.js";
 const emptyForm = {
   cliente_nombre: "",
   barbero_id: "", // "" = cualquiera
-  servicio_id: "",
+  servicio_ids: [], // uno o varios servicios
   fecha: "",
   hora: "",
 };
@@ -70,17 +70,26 @@ export default function Cliente() {
   const linkDudas = waLink(adminNumero, MENSAJE_DUDAS);
   // El paso de barbero solo aparece si hay más de un barbero activo
   const hayVariosBarberos = barberos.length > 1;
-  const servicioElegido = servicios.find(
-    (s) => String(s.id) === String(form.servicio_id)
-  );
+  // Servicios marcados, en el orden en que el cliente los eligió
+  const serviciosElegidos = form.servicio_ids
+    .map((id) => servicios.find((s) => String(s.id) === id))
+    .filter(Boolean);
+  const servicioElegido = serviciosElegidos.length
+    ? {
+        nombre: serviciosElegidos.map((s) => s.nombre).join(" + "),
+        precio: serviciosElegidos.reduce((t, s) => t + Number(s.precio || 0), 0),
+        duracion_min: serviciosElegidos.reduce((t, s) => t + Number(s.duracion_min || 0), 0),
+      }
+    : null;
+  const estaElegido = (id) => form.servicio_ids.includes(String(id));
   const barberoElegido = barberos.find(
     (b) => String(b.id) === String(form.barbero_id)
   );
   // Pasos en el orden en que el cliente los llena
   const pasos = [
-    { id: "servicio", titulo: "Servicio", listo: !!form.servicio_id, falta: "el servicio" },
+    { id: "servicio", titulo: "Servicio", listo: form.servicio_ids.length > 0, falta: "el servicio" },
     ...(hayVariosBarberos
-      ? [{ id: "barbero", titulo: "Barbero", listo: !!form.servicio_id, falta: null }]
+      ? [{ id: "barbero", titulo: "Barbero", listo: form.servicio_ids.length > 0, falta: null }]
       : []),
     { id: "dia", titulo: "Día", listo: !!form.fecha, falta: "el día" },
     { id: "hora", titulo: "Hora", listo: !!form.hora, falta: "la hora" },
@@ -185,8 +194,25 @@ export default function Cliente() {
     setMsg("");
   }
 
+  // Marca o desmarca un servicio (se pueden elegir varios)
+  function toggleServicio(id) {
+    setForm((f) => ({
+      ...f,
+      servicio_ids: f.servicio_ids.includes(id)
+        ? f.servicio_ids.filter((x) => x !== id)
+        : [...f.servicio_ids, id],
+    }));
+    setError("");
+    setMsg("");
+    setPagoInfo(null);
+  }
+
+  // Desde las tarjetas de precios: lo agrega (sin quitarlo si ya estaba)
   function pickServicio(id) {
-    setForm((f) => ({ ...f, servicio_id: id }));
+    setForm((f) => ({
+      ...f,
+      servicio_ids: f.servicio_ids.includes(id) ? f.servicio_ids : [...f.servicio_ids, id],
+    }));
     setError("");
     setMsg("");
     setPagoInfo(null);
@@ -219,8 +245,8 @@ export default function Cliente() {
       setError("Selecciona un horario disponible.");
       return;
     }
-    if (!form.servicio_id) {
-      setError("Selecciona un servicio.");
+    if (form.servicio_ids.length === 0) {
+      setError("Selecciona al menos un servicio.");
       return;
     }
     if (!form.cliente_nombre.trim()) {
@@ -230,9 +256,7 @@ export default function Cliente() {
 
     setSaving(true);
     setPagoInfo(null);
-    const servicio = servicios.find(
-      (s) => String(s.id) === String(form.servicio_id)
-    );
+    const servicio = servicioElegido;
     const servicioNombre = servicio?.nombre || "Servicio";
     const payload = {
       ...form,
@@ -242,9 +266,8 @@ export default function Cliente() {
 
     // 1) Primero se guarda la cita. Si no se puede guardar, NO se envía el
     //    WhatsApp como si estuviera agendada: se muestra el motivo.
-    const esLocal = String(form.servicio_id).startsWith("local-");
-    const servicioIdNum = Number(form.servicio_id);
-    if (esLocal || Number.isNaN(servicioIdNum)) {
+    const idsNum = form.servicio_ids.map(Number);
+    if (idsNum.some((n) => !Number.isInteger(n) || n <= 0)) {
       setError("No se pudieron cargar los servicios. Recarga la página e intenta de nuevo.");
       setSaving(false);
       return;
@@ -255,7 +278,8 @@ export default function Cliente() {
     try {
       const res = await crearTurno({
         cliente_nombre: payload.cliente_nombre,
-        servicio_id: servicioIdNum,
+        servicio_id: idsNum[0],
+        servicio_ids: idsNum,
         fecha: form.fecha,
         hora: form.hora,
         barbero_id: form.barbero_id ? Number(form.barbero_id) : null,
@@ -390,7 +414,7 @@ export default function Cliente() {
         </header>
         <div className="service-rail">
           {servicios.map((s, i) => {
-            const activo = String(form.servicio_id) === String(s.id);
+            const activo = estaElegido(s.id);
             return (
               <button
                 type="button"
@@ -407,7 +431,7 @@ export default function Cliente() {
                 <p className="service-price">
                   ${Number(s.precio).toLocaleString("es-CO")}
                 </p>
-                <span className="service-cta">{activo ? "✓ Elegido" : "Agendar →"}</span>
+                <span className="service-cta">{activo ? "✓ Agregado" : "Agregar →"}</span>
               </button>
             );
           })}
@@ -485,26 +509,37 @@ export default function Cliente() {
             ))}
           </ol>
 
-          <div className={`booking-step step-card ${form.servicio_id ? "is-done" : ""}`}>
+          <div className={`booking-step step-card ${form.servicio_ids.length ? "is-done" : ""}`}>
             <h3>
               <span className="step-num">{paso("servicio")}</span> ¿Qué te vas a hacer?
             </h3>
+            <p className="muted step-help step-help-top">
+              Puedes marcar uno o varios. Toca otra vez para quitarlo.
+            </p>
             <div className="service-mini-picks">
-              {servicios.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className={
-                    String(form.servicio_id) === String(s.id)
-                      ? "chip active"
-                      : "chip"
-                  }
-                  onClick={() => pickServicio(String(s.id))}
-                >
-                  {s.nombre} · ${Number(s.precio).toLocaleString("es-CO")}
-                </button>
-              ))}
+              {servicios.map((s) => {
+                const marcado = estaElegido(s.id);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={marcado}
+                    className={marcado ? "chip chip-check active" : "chip chip-check"}
+                    onClick={() => toggleServicio(String(s.id))}
+                  >
+                    <span className="chip-box" aria-hidden="true">{marcado ? "✓" : ""}</span>
+                    {s.nombre} · ${Number(s.precio).toLocaleString("es-CO")}
+                  </button>
+                );
+              })}
             </div>
+            {serviciosElegidos.length > 1 && (
+              <p className="step-help step-total">
+                {serviciosElegidos.length} servicios · total{" "}
+                <strong>${Number(servicioElegido.precio).toLocaleString("es-CO")}</strong>
+              </p>
+            )}
           </div>
 
           {hayVariosBarberos && (
@@ -620,7 +655,7 @@ export default function Cliente() {
             <h3>Resumen de tu cita</h3>
             <dl>
               <div>
-                <dt>Servicio</dt>
+                <dt>{serviciosElegidos.length > 1 ? "Servicios" : "Servicio"}</dt>
                 <dd>{servicioElegido?.nombre || "—"}</dd>
               </div>
               {hayVariosBarberos && (

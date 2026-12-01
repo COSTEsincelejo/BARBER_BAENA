@@ -2164,3 +2164,40 @@ tbody tr:hover {
     padding: 12px;
   }
 }
+
+/* Servicios: selección múltiple */
+.chip-check {
+  gap: 8px;
+}
+
+.chip-box {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1.5px solid var(--line-strong);
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+.chip-check.active .chip-box {
+  background: #1a1205;
+  color: var(--brass-soft);
+  border-color: #1a1205;
+}
+
+.step-help-top {
+  margin: -4px 0 12px;
+}
+
+.step-total {
+  color: var(--brass-soft);
+}
+
+@media (max-width: 900px) {
+  .service-mini-picks .chip-check {
+    justify-content: flex-start;
+  }
+}

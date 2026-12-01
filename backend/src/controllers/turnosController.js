@@ -27,7 +27,7 @@ async function listar(req, res) {
   const { fecha, estado, desde, hasta } = req.query;
   try {
     let query = `
-      SELECT t.*, s.nombre AS servicio_nombre, s.precio AS servicio_precio,
+      SELECT t.*, COALESCE(t.servicio_detalle, s.nombre) AS servicio_nombre, s.precio AS servicio_precio,
              COALESCE(b.nombre, t.barbero) AS barbero_nombre
       FROM turnos t
       LEFT JOIN servicios s ON s.id = t.servicio_id
@@ -104,6 +104,7 @@ async function crear(req, res) {
     cliente_nombre,
     cliente_telefono,
     servicio_id,
+    servicio_ids,
     barbero_id,
     fecha,
     hora,
@@ -111,9 +112,18 @@ async function crear(req, res) {
     pago_metodo,
   } = req.body;
 
-  if (!cliente_nombre || !fecha || !hora || !servicio_id) {
+  // Uno o varios servicios: servicio_ids [1, 4] o servicio_id 1
+  const idsPedidos = [
+    ...new Set(
+      (Array.isArray(servicio_ids) && servicio_ids.length ? servicio_ids : [servicio_id])
+        .map(Number)
+        .filter((n) => Number.isInteger(n) && n > 0)
+    ),
+  ];
+
+  if (!cliente_nombre || !fecha || !hora || idsPedidos.length === 0) {
     return res.status(400).json({
-      error: "cliente_nombre, fecha, hora y servicio_id son requeridos",
+      error: "cliente_nombre, fecha, hora y al menos un servicio son requeridos",
     });
   }
 
@@ -150,13 +160,19 @@ async function crear(req, res) {
   }
 
   try {
-    const servicio = await pool.query(
-      "SELECT id, nombre, precio FROM servicios WHERE id = $1 AND activo = TRUE",
-      [servicio_id]
+    const encontrados = await pool.query(
+      "SELECT id, nombre, precio FROM servicios WHERE id = ANY($1::int[]) AND activo = TRUE",
+      [idsPedidos]
     );
-    if (servicio.rows.length === 0) {
-      return res.status(400).json({ error: "Debes seleccionar un servicio válido" });
+    if (encontrados.rows.length !== idsPedidos.length) {
+      return res.status(400).json({ error: "Debes seleccionar servicios válidos" });
     }
+    // En el orden en que el cliente los eligió
+    const elegidos = idsPedidos.map((id) =>
+      encontrados.rows.find((r) => Number(r.id) === id)
+    );
+    const servicioNombre = elegidos.map((s) => s.nombre).join(" + ");
+    const precioTotal = elegidos.reduce((t, s) => t + Number(s.precio || 0), 0);
 
     // Barbero: el que eligió el cliente, o uno libre a esa hora si eligió "cualquiera"
     let barbero;
@@ -199,30 +215,31 @@ async function crear(req, res) {
 
     const { rows } = await pool.query(
       `INSERT INTO turnos
-         (cliente_nombre, cliente_telefono, cliente_id, servicio_id, barbero, barbero_id, fecha, hora, notas, estado, monto, pago_metodo, pago_estado)
-       VALUES ($1,$2,$3,$4,$5,$11,$6,$7,$8,'pendiente',$9,$10,'pendiente') RETURNING *`,
+         (cliente_nombre, cliente_telefono, cliente_id, servicio_id, servicio_detalle, barbero, barbero_id, fecha, hora, notas, estado, monto, pago_metodo, pago_estado)
+       VALUES ($1,$2,$3,$4,$12,$5,$11,$6,$7,$8,'pendiente',$9,$10,'pendiente') RETURNING *`,
       [
         cliente_nombre,
         telNorm || "",
         cliente?.id || null,
-        servicio_id,
+        elegidos[0].id,
         barbero.nombre,
         fechaNorm,
         horaNorm,
         notas || null,
-        servicio.rows[0].precio,
+        precioTotal,
         metodo,
         barbero.id,
+        servicioNombre,
       ]
     );
     const turno = rows[0];
-    const mensaje = mensajeConfirmacionTurno(turno, servicio.rows[0].nombre);
-    const monto = Number(servicio.rows[0].precio);
+    const mensaje = mensajeConfirmacionTurno(turno, servicioNombre);
+    const monto = precioTotal;
 
     const nequiMsg =
       `Hola, agendé en Baena Barber.\n` +
       `Voy a pagar por Nequi $${monto.toLocaleString("es-CO")}\n` +
-      `Servicio: ${servicio.rows[0].nombre}\n` +
+      `Servicio: ${servicioNombre}\n` +
       `Fecha: ${fechaNorm} ${horaNorm}\n` +
       `Cliente: ${cliente_nombre}`;
 
@@ -230,8 +247,8 @@ async function crear(req, res) {
       turno: {
         ...turno,
         barbero_nombre: barbero.nombre,
-        servicio_nombre: servicio.rows[0].nombre,
-        servicio_precio: servicio.rows[0].precio,
+        servicio_nombre: servicioNombre,
+        servicio_precio: precioTotal,
       },
       contacto: contactoTurno(telNorm, mensaje),
       pago: {
@@ -366,7 +383,7 @@ async function actualizarEstado(req, res) {
             `INSERT INTO movimientos_financieros (tipo, concepto, monto, fecha, turno_id)
              VALUES ('ingreso', $1, $2, CURRENT_DATE, $3)`,
             [
-              `Servicio: ${servicio.rows[0].nombre} — ${turno.cliente_nombre}`,
+              `Servicio: ${turno.servicio_detalle || servicio.rows[0].nombre} — ${turno.cliente_nombre}`,
               monto,
               id,
             ]

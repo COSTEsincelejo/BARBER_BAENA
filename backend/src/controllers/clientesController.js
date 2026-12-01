@@ -70,7 +70,7 @@ async function obtener(req, res) {
     if (!rows[0]) return res.status(404).json({ error: "Cliente no encontrado" });
 
     const historial = await pool.query(
-      `SELECT t.*, s.nombre AS servicio_nombre, s.precio AS servicio_precio
+      `SELECT t.*, COALESCE(t.servicio_detalle, s.nombre) AS servicio_nombre, s.precio AS servicio_precio
        FROM turnos t
        LEFT JOIN servicios s ON s.id = t.servicio_id
        WHERE t.cliente_id = $1
