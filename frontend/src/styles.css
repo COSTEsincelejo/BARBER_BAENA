@@ -2201,3 +2201,52 @@ tbody tr:hover {
     justify-content: flex-start;
   }
 }
+
+/* Servicio principal (uno) + adicionales (varios) */
+.pick-group-title {
+  margin: 4px 0 10px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.pick-group-title span {
+  margin-left: 6px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.step-card .service-mini-picks + .pick-group-title {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+
+.chip-radio {
+  border-radius: 50%;
+  font-size: 0.7rem;
+}
+
+.chip-price {
+  opacity: 0.85;
+}
+
+.chip-name::after {
+  content: "·";
+  margin-left: 6px;
+  opacity: 0.6;
+}
+
+@media (max-width: 900px) {
+  .chip-name::after {
+    content: none;
+  }
+
+  .chip-price {
+    margin-left: auto;
+  }
+}

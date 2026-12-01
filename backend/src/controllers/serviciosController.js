@@ -27,6 +27,14 @@ function validarNombre(valor) {
   return { valor: n };
 }
 
+function validarCategoria(valor) {
+  const c = String(valor || "").toLowerCase();
+  if (c !== "principal" && c !== "adicional") {
+    return { error: "El tipo debe ser 'principal' o 'adicional'" };
+  }
+  return { valor: c };
+}
+
 async function nombreRepetido(nombre, excluirId = null) {
   const { rows } = await pool.query(
     "SELECT id FROM servicios WHERE lower(nombre) = lower($1) AND ($2::int IS NULL OR id <> $2)",
@@ -69,15 +77,17 @@ async function crear(req, res) {
   if (precio.error) return res.status(400).json({ error: precio.error });
   const duracion = validarDuracion(req.body?.duracion_min ?? 30);
   if (duracion.error) return res.status(400).json({ error: duracion.error });
+  const categoria = validarCategoria(req.body?.categoria ?? "adicional");
+  if (categoria.error) return res.status(400).json({ error: categoria.error });
 
   try {
     if (await nombreRepetido(nombre.valor)) {
       return res.status(409).json({ error: `Ya existe un servicio llamado "${nombre.valor}"` });
     }
     const { rows } = await pool.query(
-      `INSERT INTO servicios (nombre, precio, duracion_min, activo)
-       VALUES ($1, $2, $3, TRUE) RETURNING *`,
-      [nombre.valor, precio.valor, duracion.valor]
+      `INSERT INTO servicios (nombre, precio, duracion_min, categoria, activo)
+       VALUES ($1, $2, $3, $4, TRUE) RETURNING *`,
+      [nombre.valor, precio.valor, duracion.valor, categoria.valor]
     );
     res.status(201).json(rows[0]);
   } catch (err) {
@@ -117,6 +127,11 @@ async function actualizar(req, res) {
     const d = validarDuracion(body.duracion_min);
     if (d.error) return res.status(400).json({ error: d.error });
     agregar("duracion_min", d.valor);
+  }
+  if (body.categoria !== undefined) {
+    const c = validarCategoria(body.categoria);
+    if (c.error) return res.status(400).json({ error: c.error });
+    agregar("categoria", c.valor);
   }
   if (body.activo !== undefined) {
     agregar("activo", Boolean(body.activo));

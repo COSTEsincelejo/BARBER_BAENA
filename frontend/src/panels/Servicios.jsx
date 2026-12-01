@@ -6,7 +6,14 @@ const formatoCOP = (n) =>
 
 const soloDigitos = (v) => String(v).replace(/\D/g, "");
 
-const NUEVO_VACIO = { nombre: "", precio: "", duracion_min: "30" };
+const NUEVO_VACIO = { nombre: "", precio: "", duracion_min: "30", categoria: "adicional" };
+
+const TIPOS = [
+  { valor: "principal", texto: "Principal — el cliente elige uno (Corte, Barba, Corte + Barba)" },
+  { valor: "adicional", texto: "Adicional — se suma al principal (Cejas, Figuras…)" },
+];
+
+const categoriaDe = (s) => (s.categoria === "adicional" ? "adicional" : "principal");
 
 export default function PanelServicios() {
   const [servicios, setServicios] = useState([]);
@@ -29,6 +36,7 @@ export default function PanelServicios() {
             {
               precio: String(Math.round(Number(s.precio))),
               duracion_min: String(s.duracion_min),
+              categoria: categoriaDe(s),
             },
           ])
         )
@@ -78,8 +86,9 @@ export default function PanelServicios() {
         actualizarServicio(s.id, {
           precio: Number(d.precio),
           duracion_min: Number(d.duracion_min),
+          categoria: d.categoria,
         }),
-      `${s.nombre}: precio actualizado a ${formatoCOP(d.precio)}.`
+      `${s.nombre}: cambios guardados (${formatoCOP(d.precio)}, ${d.categoria}).`
     );
   }
 
@@ -107,6 +116,7 @@ export default function PanelServicios() {
           nombre,
           precio: Number(nuevo.precio),
           duracion_min: Number(nuevo.duracion_min),
+          categoria: nuevo.categoria,
         });
         setNuevo(NUEVO_VACIO);
       },
@@ -118,10 +128,11 @@ export default function PanelServicios() {
   const ocultos = servicios.filter((s) => !s.activo);
 
   function tarjeta(s) {
-    const d = borrador[s.id] || { precio: "", duracion_min: "" };
+    const d = borrador[s.id] || { precio: "", duracion_min: "", categoria: categoriaDe(s) };
     const sinCambios =
       Number(d.precio) === Math.round(Number(s.precio)) &&
-      Number(d.duracion_min) === Number(s.duracion_min);
+      Number(d.duracion_min) === Number(s.duracion_min) &&
+      d.categoria === categoriaDe(s);
     return (
       <form
         key={s.id}
@@ -134,8 +145,25 @@ export default function PanelServicios() {
         <h3>{s.nombre}</h3>
         <p className="muted">
           {s.activo ? "Visible para los clientes" : "Oculto"} · Precio actual:{" "}
-          {formatoCOP(s.precio)}
+          {formatoCOP(s.precio)} ·{" "}
+          {categoriaDe(s) === "principal" ? "Principal" : "Adicional"}
         </p>
+        <label htmlFor={`tipo_${s.id}`}>Tipo</label>
+        <select
+          id={`tipo_${s.id}`}
+          value={d.categoria}
+          onChange={(e) => {
+            const valor = e.target.value;
+            setBorrador((b) => ({ ...b, [s.id]: { ...b[s.id], categoria: valor } }));
+            setMensaje("");
+          }}
+        >
+          {TIPOS.map((t) => (
+            <option key={t.valor} value={t.valor}>
+              {t.texto}
+            </option>
+          ))}
+        </select>
         <label htmlFor={`precio_${s.id}`}>Precio (pesos, sin puntos)</label>
         <input
           id={`precio_${s.id}`}
@@ -179,7 +207,9 @@ export default function PanelServicios() {
         <h2>Servicios y precios</h2>
         <p>
           Agrega servicios (cejas, figuras, etc.), cambia precios o duración, y
-          oculta los que no ofrezcas. La página de reservas se actualiza al
+          oculta los que no ofrezcas. <strong>Principal</strong>: el cliente elige
+          uno (Corte, Barba, Corte + Barba). <strong>Adicional</strong>: extras que
+          se suman (Cejas, Figuras). La página de reservas se actualiza al
           instante. Las citas ya agendadas conservan su precio.
         </p>
       </header>
@@ -217,6 +247,18 @@ export default function PanelServicios() {
           }
           required
         />
+        <label htmlFor="nuevo_tipo">Tipo</label>
+        <select
+          id="nuevo_tipo"
+          value={nuevo.categoria}
+          onChange={(e) => setNuevo((n) => ({ ...n, categoria: e.target.value }))}
+        >
+          {TIPOS.map((t) => (
+            <option key={t.valor} value={t.valor}>
+              {t.texto}
+            </option>
+          ))}
+        </select>
         <button type="submit" className="btn btn-primary" disabled={ocupado === "nuevo"}>
           {ocupado === "nuevo" ? "Agregando…" : "Agregar servicio"}
         </button>

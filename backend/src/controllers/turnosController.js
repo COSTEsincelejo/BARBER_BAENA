@@ -161,16 +161,21 @@ async function crear(req, res) {
 
   try {
     const encontrados = await pool.query(
-      "SELECT id, nombre, precio FROM servicios WHERE id = ANY($1::int[]) AND activo = TRUE",
+      "SELECT id, nombre, precio, categoria FROM servicios WHERE id = ANY($1::int[]) AND activo = TRUE",
       [idsPedidos]
     );
     if (encontrados.rows.length !== idsPedidos.length) {
       return res.status(400).json({ error: "Debes seleccionar servicios válidos" });
     }
-    // En el orden en que el cliente los eligió
-    const elegidos = idsPedidos.map((id) =>
-      encontrados.rows.find((r) => Number(r.id) === id)
-    );
+    if (encontrados.rows.filter((r) => r.categoria === "principal").length > 1) {
+      return res.status(400).json({
+        error: "Elige solo un servicio principal (Corte, Barba o Corte + Barba).",
+      });
+    }
+    // Primero el principal y luego los adicionales, en el orden elegido
+    const elegidos = idsPedidos
+      .map((id) => encontrados.rows.find((r) => Number(r.id) === id))
+      .sort((a, b) => (a.categoria === "principal" ? 0 : 1) - (b.categoria === "principal" ? 0 : 1));
     const servicioNombre = elegidos.map((s) => s.nombre).join(" + ");
     const precioTotal = elegidos.reduce((t, s) => t + Number(s.precio || 0), 0);
 

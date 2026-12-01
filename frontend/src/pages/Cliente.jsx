@@ -82,6 +82,10 @@ export default function Cliente() {
       }
     : null;
   const estaElegido = (id) => form.servicio_ids.includes(String(id));
+  // Principal: se elige uno (Corte, Barba, Corte + Barba). Adicional: extras que se suman.
+  const esAdicional = (s) => s?.categoria === "adicional";
+  const principales = servicios.filter((s) => !esAdicional(s));
+  const adicionales = servicios.filter(esAdicional);
   const barberoElegido = barberos.find(
     (b) => String(b.id) === String(form.barbero_id)
   );
@@ -194,25 +198,26 @@ export default function Cliente() {
     setMsg("");
   }
 
-  // Marca o desmarca un servicio (se pueden elegir varios)
-  function toggleServicio(id) {
-    setForm((f) => ({
-      ...f,
-      servicio_ids: f.servicio_ids.includes(id)
-        ? f.servicio_ids.filter((x) => x !== id)
-        : [...f.servicio_ids, id],
-    }));
-    setError("");
-    setMsg("");
-    setPagoInfo(null);
-  }
-
-  // Desde las tarjetas de precios: lo agrega (sin quitarlo si ya estaba)
-  function pickServicio(id) {
-    setForm((f) => ({
-      ...f,
-      servicio_ids: f.servicio_ids.includes(id) ? f.servicio_ids : [...f.servicio_ids, id],
-    }));
+  // Elegir servicio. Principal: reemplaza al principal anterior (solo uno).
+  // Adicional: se suma. Con quitarSiEsta, tocarlo otra vez lo desmarca.
+  function elegirServicio(id, quitarSiEsta = true) {
+    const servicio = servicios.find((s) => String(s.id) === id);
+    setForm((f) => {
+      const yaEsta = f.servicio_ids.includes(id);
+      if (yaEsta) {
+        return quitarSiEsta
+          ? { ...f, servicio_ids: f.servicio_ids.filter((x) => x !== id) }
+          : f;
+      }
+      if (esAdicional(servicio)) {
+        return { ...f, servicio_ids: [...f.servicio_ids, id] };
+      }
+      // Principal: va primero y quita cualquier otro principal
+      const extras = f.servicio_ids.filter((x) =>
+        esAdicional(servicios.find((s) => String(s.id) === x))
+      );
+      return { ...f, servicio_ids: [id, ...extras] };
+    });
     setError("");
     setMsg("");
     setPagoInfo(null);
@@ -413,7 +418,7 @@ export default function Cliente() {
           <p>Toca un servicio para empezar a agendar.</p>
         </header>
         <div className="service-rail">
-          {servicios.map((s, i) => {
+          {[...principales, ...adicionales].map((s, i) => {
             const activo = estaElegido(s.id);
             return (
               <button
@@ -422,12 +427,14 @@ export default function Cliente() {
                 key={s.id}
                 style={{ animationDelay: `${i * 0.05}s` }}
                 onClick={() => {
-                  pickServicio(String(s.id));
+                  elegirServicio(String(s.id), false);
                   irA("agendar")();
                 }}
               >
                 <h3>{s.nombre}</h3>
-                <p className="service-meta">{s.duracion_min} min</p>
+                <p className="service-meta">
+                  {s.duracion_min} min{esAdicional(s) ? " · adicional" : ""}
+                </p>
                 <p className="service-price">
                   ${Number(s.precio).toLocaleString("es-CO")}
                 </p>
@@ -513,30 +520,61 @@ export default function Cliente() {
             <h3>
               <span className="step-num">{paso("servicio")}</span> ¿Qué te vas a hacer?
             </h3>
-            <p className="muted step-help step-help-top">
-              Puedes marcar uno o varios. Toca otra vez para quitarlo.
+            <p className="pick-group-title">
+              Servicio principal <span>elige uno</span>
             </p>
             <div className="service-mini-picks">
-              {servicios.map((s) => {
+              {principales.map((s) => {
                 const marcado = estaElegido(s.id);
                 return (
                   <button
                     key={s.id}
                     type="button"
-                    role="checkbox"
+                    role="radio"
                     aria-checked={marcado}
                     className={marcado ? "chip chip-check active" : "chip chip-check"}
-                    onClick={() => toggleServicio(String(s.id))}
+                    onClick={() => elegirServicio(String(s.id))}
                   >
-                    <span className="chip-box" aria-hidden="true">{marcado ? "✓" : ""}</span>
-                    {s.nombre} · ${Number(s.precio).toLocaleString("es-CO")}
+                    <span className="chip-box chip-radio" aria-hidden="true">
+                      {marcado ? "●" : ""}
+                    </span>
+                    <span className="chip-name">{s.nombre}</span>
+                    <span className="chip-price">${Number(s.precio).toLocaleString("es-CO")}</span>
                   </button>
                 );
               })}
             </div>
-            {serviciosElegidos.length > 1 && (
+
+            {adicionales.length > 0 && (
+              <>
+                <p className="pick-group-title">
+                  ¿Algo más? <span>opcional · puedes marcar varios</span>
+                </p>
+                <div className="service-mini-picks">
+                  {adicionales.map((s) => {
+                    const marcado = estaElegido(s.id);
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={marcado}
+                        className={marcado ? "chip chip-check active" : "chip chip-check"}
+                        onClick={() => elegirServicio(String(s.id))}
+                      >
+                        <span className="chip-box" aria-hidden="true">{marcado ? "✓" : ""}</span>
+                        <span className="chip-name">{s.nombre}</span>
+                        <span className="chip-price">+${Number(s.precio).toLocaleString("es-CO")}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {serviciosElegidos.length > 0 && (
               <p className="step-help step-total">
-                {serviciosElegidos.length} servicios · total{" "}
+                Elegiste: {servicioElegido.nombre} · total{" "}
                 <strong>${Number(servicioElegido.precio).toLocaleString("es-CO")}</strong>
               </p>
             )}
