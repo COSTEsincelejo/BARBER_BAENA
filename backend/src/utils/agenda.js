@@ -121,11 +121,12 @@ async function agendaDelDia(fecha, { barberoId = null } = {}, db = pool) {
  * Elige un barbero activo libre a esa hora (el que tenga menos citas ese día).
  * Devuelve { id, nombre } o null si todos están ocupados.
  */
-async function elegirBarberoLibre(fecha, hora, db = pool) {
+async function elegirBarberoLibre(fecha, hora, db = pool, excluirId = null) {
   const { rows } = await db.query(
     `SELECT b.id, b.nombre
      FROM barberos b
      WHERE b.activo = TRUE
+       AND ($3::int IS NULL OR b.id <> $3)
        AND NOT EXISTS (
          SELECT 1 FROM turnos t
          WHERE t.barbero_id = b.id AND t.fecha = $1 AND to_char(t.hora, 'HH24:MI') = $2
@@ -136,7 +137,7 @@ async function elegirBarberoLibre(fecha, hora, db = pool) {
        WHERE t2.barbero_id = b.id AND t2.fecha = $1 AND t2.estado NOT IN ('cancelado', 'no_asistio')
      ), b.id
      LIMIT 1`,
-    [fecha, hora]
+    [fecha, hora, excluirId]
   );
   return rows[0] ? { id: Number(rows[0].id), nombre: rows[0].nombre } : null;
 }

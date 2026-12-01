@@ -254,6 +254,53 @@ async function crear(req, res) {
   }
 }
 
+// PATCH /admin/turnos/:id/barbero  body: { barbero_id }
+async function cambiarBarbero(req, res) {
+  const id = Number(req.params.id);
+  const barberoId = Number(req.body?.barbero_id);
+  if (!Number.isInteger(id) || !Number.isInteger(barberoId) || barberoId <= 0) {
+    return res.status(400).json({ error: "Datos inválidos" });
+  }
+  try {
+    const b = await pool.query("SELECT id, nombre FROM barberos WHERE id = $1 AND activo = TRUE", [barberoId]);
+    if (b.rows.length === 0) {
+      return res.status(400).json({ error: "Ese barbero no está activo" });
+    }
+    const t = await pool.query(
+      "SELECT id, fecha, hora, estado, barbero_id FROM turnos WHERE id = $1",
+      [id]
+    );
+    if (t.rows.length === 0) return res.status(404).json({ error: "Cita no encontrada" });
+    const cita = t.rows[0];
+    if (Number(cita.barbero_id) === barberoId) return res.json(cita);
+
+    if (!["cancelado", "no_asistio"].includes(cita.estado)) {
+      const ocupado = await pool.query(
+        `SELECT 1 FROM turnos
+         WHERE barbero_id = $1 AND fecha = $2 AND hora = $3 AND id <> $4
+           AND estado NOT IN ('cancelado', 'no_asistio') LIMIT 1`,
+        [barberoId, cita.fecha, cita.hora, id]
+      );
+      if (ocupado.rows.length > 0) {
+        return res.status(409).json({
+          error: `${b.rows[0].nombre} ya tiene una cita a esa hora.`,
+        });
+      }
+    }
+    const { rows } = await pool.query(
+      "UPDATE turnos SET barbero_id = $1, barbero = $2 WHERE id = $3 RETURNING *",
+      [barberoId, b.rows[0].nombre, id]
+    );
+    res.json({ ...rows[0], barbero_nombre: b.rows[0].nombre });
+  } catch (err) {
+    console.error(err);
+    if (err.code === "23505") {
+      return res.status(409).json({ error: "Ese barbero ya tiene una cita a esa hora." });
+    }
+    res.status(500).json({ error: "Error al cambiar el barbero" });
+  }
+}
+
 async function actualizarEstado(req, res) {
   const { id } = req.params;
   const { estado } = req.body;
@@ -396,4 +443,5 @@ module.exports = {
   actualizarEstado,
   marcarPago,
   eliminar,
+  cambiarBarbero,
 };

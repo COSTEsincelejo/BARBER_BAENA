@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import {
   getTurnos,
   getBarberosAdmin,
+  cambiarBarberoTurno,
   actualizarEstadoTurno,
   eliminarTurno,
   marcarPagoTurno,
@@ -24,6 +25,7 @@ export default function PanelCitas() {
   const [estado, setEstado] = useState("");
   const [barberoId, setBarberoId] = useState("");
   const [barberos, setBarberos] = useState([]);
+  const [aviso, setAviso] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -67,6 +69,17 @@ export default function PanelCitas() {
     setEstado("");
     setBarberoId("");
     cargar({ fecha: "", desde: "", hasta: "", estado: "", barbero_id: "" });
+  }
+
+  async function cambiarBarbero(c, barberoId) {
+    setAviso(null);
+    try {
+      const r = await cambiarBarberoTurno(c.id, Number(barberoId));
+      setAviso({ tipo: "ok", texto: `La cita de ${c.cliente_nombre} ahora es con ${r.barbero_nombre}.` });
+      await cargar();
+    } catch (e) {
+      setAviso({ tipo: "error", texto: e.message });
+    }
   }
 
   async function cambiarEstado(id, nuevo) {
@@ -179,6 +192,12 @@ export default function PanelCitas() {
       </form>
 
       <div className="surface" style={{ marginTop: 16 }}>
+        {aviso && (
+          <p className={aviso.tipo === "error" ? "error" : "muted"}>
+            {aviso.tipo === "ok" ? "✔ " : ""}
+            {aviso.texto}
+          </p>
+        )}
         {loading ? (
           <p className="muted">Cargando citas…</p>
         ) : error ? (
@@ -217,7 +236,29 @@ export default function PanelCitas() {
                         </>
                       )}
                     </td>
-                    <td>{c.barbero_nombre || "—"}</td>
+                    <td>
+                      {barberos.filter((b) => b.activo).length > 1 &&
+                      ["pendiente", "confirmado"].includes(c.estado) ? (
+                        <select
+                          aria-label={`Barbero de ${c.cliente_nombre}`}
+                          value={c.barbero_id || ""}
+                          onChange={(e) => cambiarBarbero(c, e.target.value)}
+                        >
+                          {!barberos.some((b) => b.activo && b.id === c.barbero_id) && (
+                            <option value={c.barbero_id || ""}>{c.barbero_nombre || "—"}</option>
+                          )}
+                          {barberos
+                            .filter((b) => b.activo)
+                            .map((b) => (
+                              <option key={b.id} value={b.id}>
+                                {b.nombre}
+                              </option>
+                            ))}
+                        </select>
+                      ) : (
+                        c.barbero_nombre || "—"
+                      )}
+                    </td>
                     <td>
                       {c.servicio_nombre || "—"}
                       {c.monto != null && (

@@ -91,6 +91,20 @@ export const crearBarbero = (data) =>
   request("/admin/barberos", { method: "POST", body: JSON.stringify(data) }, { auth: true });
 export const actualizarBarbero = (id, data) =>
   request(`/admin/barberos/${id}`, { method: "PATCH", body: JSON.stringify(data) }, { auth: true });
+export const eliminarBarbero = (id) =>
+  request(`/admin/barberos/${id}`, { method: "DELETE" }, { auth: true });
+export const reasignarCitasBarbero = (id, destinoId) =>
+  request(
+    `/admin/barberos/${id}/reasignar`,
+    { method: "POST", body: JSON.stringify({ destino_id: destinoId || null }) },
+    { auth: true }
+  );
+export const cambiarBarberoTurno = (id, barberoId) =>
+  request(
+    `/admin/turnos/${id}/barbero`,
+    { method: "PATCH", body: JSON.stringify({ barbero_id: barberoId }) },
+    { auth: true }
+  );
 
 // Admin — horario de atención y bloqueos por horas
 export const getHorario = () => request("/admin/horario", {}, { auth: true });

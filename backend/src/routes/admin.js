@@ -15,6 +15,7 @@ router.use(requireAdmin);
 router.get("/turnos", turnos.listar);
 router.patch("/turnos/:id/estado", turnos.actualizarEstado);
 router.patch("/turnos/:id/pago", turnos.marcarPago);
+router.patch("/turnos/:id/barbero", turnos.cambiarBarbero);
 router.delete("/turnos/:id", turnos.eliminar);
 
 // Clientes
@@ -37,6 +38,8 @@ router.delete("/bloqueos/:id", bloqueos.eliminar);
 router.get("/barberos", barberos.listarAdmin);
 router.post("/barberos", barberos.crear);
 router.patch("/barberos/:id", barberos.actualizar);
+router.delete("/barberos/:id", barberos.eliminar);
+router.post("/barberos/:id/reasignar", barberos.reasignar);
 
 router.get("/horario", horario.obtener);
 router.put("/horario", horario.guardar);
