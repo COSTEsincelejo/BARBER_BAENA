@@ -1,0 +1,14 @@
+{
+  "name": "Baena Barber",
+  "short_name": "Baena Barber",
+  "description": "Agenda tu cita en Baena Barber",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "lang": "es-CO",
+  "icons": [
+    { "src": "/logo-baena-barber.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" }
+  ]
+}

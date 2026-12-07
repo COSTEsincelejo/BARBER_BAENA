@@ -46,9 +46,12 @@ app.get("/", (_req, res) => {
 </main></body></html>`);
 });
 
-app.get("/api/health", (_req, res) =>
-  res.json({ status: "ok", app: "Baena Barber" })
-);
+// Cada visita (o "ping" externo) también revisa si hay que avisar de una cita próxima
+const { revisarCitasProximas, iniciarProgramador } = require("./utils/avisos");
+app.get("/api/health", (_req, res) => {
+  revisarCitasProximas().catch(() => {});
+  res.json({ status: "ok", app: "Baena Barber" });
+});
 
 app.get("/api/contacto", (_req, res) => {
   const { linkWhatsApp, linkLlamada } = require("./utils/contacto");
@@ -86,4 +89,5 @@ const PORT = process.env.PORT || 4000;
 app.listen(PORT, async () => {
   console.log(`Baena Barber API en http://localhost:${PORT}`);
   await ensureDefaultAdmin();
+  iniciarProgramador();
 });

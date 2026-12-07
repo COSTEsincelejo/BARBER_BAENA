@@ -18,6 +18,13 @@ router.patch("/turnos/:id/pago", turnos.marcarPago);
 router.patch("/turnos/:id/barbero", turnos.cambiarBarbero);
 router.delete("/turnos/:id", turnos.eliminar);
 
+// Avisos al celular (5 min antes de cada cita)
+const avisos = require("../controllers/avisosController");
+router.get("/avisos/clave", avisos.clavePublica);
+router.post("/avisos/suscribir", avisos.suscribir);
+router.post("/avisos/desuscribir", avisos.desuscribir);
+router.post("/avisos/prueba", avisos.prueba);
+
 // Clientes
 const clientes = require("../controllers/clientesController");
 router.get("/clientes", clientes.listar);

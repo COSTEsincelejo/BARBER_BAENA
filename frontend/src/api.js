@@ -31,6 +31,23 @@ export const getServicios = () => request("/servicios");
 export const getBloqueosPublico = () => request("/bloqueos/publico");
 
 export const getBarberos = () => request("/barberos");
+
+// Avisos al celular del administrador (5 min antes de cada cita)
+export const getAvisosClave = () => request("/admin/avisos/clave", {}, { auth: true });
+export const suscribirAvisos = (subscription, dispositivo) =>
+  request(
+    "/admin/avisos/suscribir",
+    { method: "POST", body: JSON.stringify({ subscription, dispositivo }) },
+    { auth: true }
+  );
+export const desuscribirAvisos = (endpoint) =>
+  request(
+    "/admin/avisos/desuscribir",
+    { method: "POST", body: JSON.stringify({ endpoint }) },
+    { auth: true }
+  );
+export const probarAvisos = () =>
+  request("/admin/avisos/prueba", { method: "POST" }, { auth: true });
 export const getDisponibilidad = (fecha, barberoId) =>
   request(
     `/turnos/disponibilidad?fecha=${encodeURIComponent(fecha)}` +

@@ -2250,3 +2250,69 @@ tbody tr:hover {
     margin-left: auto;
   }
 }
+
+/* Avisos al celular del administrador */
+.avisos-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line-strong);
+  background: linear-gradient(160deg, rgba(212, 175, 55, 0.1), rgba(255, 255, 255, 0.02));
+}
+
+.avisos-card.avisos-activo {
+  border-color: rgba(62, 207, 142, 0.45);
+  background: linear-gradient(160deg, rgba(62, 207, 142, 0.1), rgba(255, 255, 255, 0.02));
+}
+
+.avisos-card.avisos-bloqueado,
+.avisos-card.avisos-no-soportado {
+  border-color: rgba(224, 165, 49, 0.4);
+}
+
+.avisos-icono {
+  flex: none;
+  font-size: 1.7rem;
+}
+
+.avisos-texto {
+  flex: 1;
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.avisos-texto span {
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.avisos-msg {
+  font-style: normal;
+  font-size: 0.88rem;
+  color: var(--brass-soft);
+}
+
+.avisos-acciones {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 700px) {
+  .avisos-card {
+    flex-wrap: wrap;
+  }
+
+  .avisos-acciones {
+    width: 100%;
+  }
+
+  .avisos-acciones .btn {
+    flex: 1;
+  }
+}

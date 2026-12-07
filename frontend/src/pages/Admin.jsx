@@ -9,6 +9,7 @@ import PanelReportes from "../panels/Reportes.jsx";
 import PanelServicios from "../panels/Servicios.jsx";
 import PanelHorario from "../panels/Horario.jsx";
 import PanelBarberos from "../panels/Barberos.jsx";
+import AvisosCelular from "../components/AvisosCelular.jsx";
 import {
   clearSession,
   getStoredAdmin,
@@ -112,6 +113,15 @@ export default function Admin() {
     return () => cancelAnimationFrame(t);
   }, []);
 
+  // Al "Agregar a pantalla de inicio" desde el panel, el ícono abre directo /admin
+  useEffect(() => {
+    const link = document.querySelector('link[rel="manifest"]');
+    if (!link) return;
+    const anterior = link.getAttribute("href");
+    link.setAttribute("href", "/admin.webmanifest");
+    return () => link.setAttribute("href", anterior);
+  }, []);
+
   useEffect(() => {
     if (!getToken()) {
       setChecking(false);
@@ -185,6 +195,8 @@ export default function Admin() {
             </div>
           </div>
         </header>
+
+        <AvisosCelular />
 
         <nav className="tabs tabs-admin" role="tablist" aria-label="Admin">
           {TABS.map((t) => (
